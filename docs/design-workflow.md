@@ -4,6 +4,8 @@ UI specifications and agent engineering workflows are maintained in dedicated re
 
 ## Design source (`orbyn-designs`)
 
+> **Orbyn products only:** `orbyn-designs` and `designs.orbyn.dev` are maintained for engineers and contributors working on Orbyn products only — not for third-party or unrelated products. The Orbyn name, logos, and design assets are for Orbyn products only.
+
 Repository: [`orbyn-dev/orbyn-designs`](https://github.com/orbyn-dev/orbyn-designs) (public)
 
 ### Structure
