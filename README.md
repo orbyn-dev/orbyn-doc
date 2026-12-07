@@ -30,7 +30,7 @@ All repositories live under `https://github.com/orbyn-dev`:
 - [`orbyn-notes`](https://github.com/orbyn-dev/orbyn-notes) — Offline-first encrypted notes, Study, Journal, and Clips (`PolyForm Strict License 1.0.0`)
 - [`orbyn-recap`](https://github.com/orbyn-dev/orbyn-recap) — GitHub year-in-review story and PNG poster (`PolyForm Strict License 1.0.0`)
 - [`orbyn-designs`](https://github.com/orbyn-dev/orbyn-designs) — Design frame catalogs, themes, briefs, and PR visual diffs (public for engineers and contributors working on Orbyn products only; not for third-party or unrelated products)
-- `orbyn-account` (`account.orbyn.dev`, planned) — Dedicated Orbyn Account web portal (sign-up, sign-in, 2FA, devices, connected apps)
+- [`orbyn-account`](https://github.com/orbyn-dev/orbyn-account) — Dedicated Orbyn Account web portal (`account.orbyn.dev`; `PolyForm Strict License 1.0.0`; engine crates `MIT OR Apache-2.0`)
 - [`orbyn-fullstack-skills`](https://github.com/orbyn-dev/orbyn-fullstack-skills) — Portable skills library for coding agents (`MIT`)
 - [`orbyn.dev`](https://github.com/orbyn-dev/orbyn.dev) — Product home site (`PolyForm Strict License 1.0.0`)
 
@@ -41,7 +41,7 @@ See [Repositories](docs/repos.md) for stacks, entry docs, and status details.
 Each `<product>.orbyn.dev` hostname maps 1-to-1 to its dedicated owning repository:
 
 - **Live:** [`orbyn.dev`](https://orbyn.dev) → `orbyn-dev/orbyn.dev` (product-line home site; no apps launched yet).
-- **Planned (1-to-1 repo ownership):** `doc.orbyn.dev` → `orbyn-doc`, `designs.orbyn.dev` → `orbyn-designs` (Orbyn product engineers & contributors only), `api.orbyn.dev` & `log.orbyn.dev` → `orbyn-engine`, `account.orbyn.dev` → `orbyn-account` (planned), `engineer.orbyn.dev` → `orbyn-engineering`, `compute.orbyn.dev` → `orbyn-compute`, `planner.orbyn.dev` → `orbyn-planner`, `notes.orbyn.dev` → `orbyn-notes`, and `githubrecap.orbyn.dev` → `orbyn-recap`.
+- **Planned (1-to-1 repo ownership):** `doc.orbyn.dev` → `orbyn-doc`, `designs.orbyn.dev` → `orbyn-designs` (Orbyn product engineers & contributors only), `api.orbyn.dev` & `log.orbyn.dev` → `orbyn-engine`, `account.orbyn.dev` → `orbyn-account`, `engineer.orbyn.dev` → `orbyn-engineering`, `compute.orbyn.dev` → `orbyn-compute`, `planner.orbyn.dev` → `orbyn-planner`, `notes.orbyn.dev` → `orbyn-notes`, and `githubrecap.orbyn.dev` → `orbyn-recap`.
 
 See [Domains](docs/repos.md#domains) for the full 1-to-1 ownership table and staging hostnames.
 
