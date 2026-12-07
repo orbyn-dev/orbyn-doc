@@ -32,18 +32,16 @@ Deploy services in dependency order so backend listeners, internal networks, and
 
 | Service / Domain | Runtime & Config | Host Loopback → Container Port | Cloudflare / Edge Target | Health Check | Repo Deploy Doc |
 | --- | --- | --- | --- | --- | --- |
-| `orbyn-engine` (`api.orbyn.dev`, `log.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `./scripts/deploy-staging.sh`) | `127.0.0.1:${SERVER_PORT:-18080}:8080`, `127.0.0.1:${KS_PUBLIC_PORT:-18480}:8480` (`--smoke`); Postgres + `:8081` internal only | Tunnel `http://server:8080` & `http://keyservice:8480` | `GET /health` (`200`), `GET /v1/keys`, `GET /v1/log/head`, `POST http://server:8081/internal/v1/sessions/check` | [`docs/staging.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md) ([`docs/local.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/local.md)) |
+| `orbyn-engine` (`api.orbyn.dev`, `log.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `./scripts/deploy-staging.sh`) | `127.0.0.1:${SERVER_PORT:-18080}:8080`, `127.0.0.1:${KS_PUBLIC_PORT:-18480}:8480` (`--smoke`); Postgres + `:8081` internal only | Tunnel `http://server:8080` & `http://keyservice:8480` | `GET /health` (`200`), `GET /v1/keys`, `GET /v1/log/head`, `POST http://server:8081/internal/v1/sessions/check` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md) ([`docs/staging.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md), [`docs/local.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/local.md)) |
 | `orbyn-account` (`account.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `Dockerfile` `nginxinc/nginx-unprivileged:1.28-alpine`) | `127.0.0.1:${ACCOUNT_PORT:-18083}:8080` | Tunnel `http://account:8080` (or `http://127.0.0.1:18083`) / Workers Static Assets (`dist/`) | `GET /healthz` (`200 ok`), `GET /version.txt` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) |
-| `orbyn-compute` (`compute.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, Postgres 17 + `migrate` + `compute-hub`, `Dockerfile`) | `127.0.0.1:${HUB_PORT:-19090}:8080` (base `compose.yaml`: `19090`) | Tunnel `http://compute-hub:8080` (WebSockets enabled) | `GET /health` (`200`), `orbyn-compute hub health <url>` | [`README.md`](https://github.com/orbyn-dev/orbyn-compute/blob/main/README.md) |
+| `orbyn-compute` (`compute.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, Postgres 17 + `migrate` + `compute-hub`, `Dockerfile`) | `127.0.0.1:${HUB_PORT:-19090}:8080` (base `compose.yaml`: `19090`) | Tunnel `http://compute-hub:8080` (WebSockets enabled) | `GET /ready` (Docker readiness), `GET /health` (liveness/version JSON), `orbyn-compute hub health <url>` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md) |
 | `orbyn-planner` (`planner.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `web/Dockerfile` `nginxinc/nginx-unprivileged:1.28-alpine`) | `127.0.0.1:${PLANNER_PORT:-18081}:8080` | Tunnel `http://127.0.0.1:18081` (or `http://planner:8080`) / Workers Static Assets | `GET /healthz` (`200 ok`), `GET /version.txt` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-planner/blob/main/docs/deployment.md) |
 | `orbyn-engineering` (`engineer.orbyn.dev`) | `orbynd` + `web/dist` / Tauri 2 desktop app (no `Dockerfile` in-repo; `--remote --tls-terminated --allowed-host engineer.orbyn.dev`) | `orbynd serve` defaults to `127.0.0.1:0` (or `--port <PORT>`); Vite dev `5273` | External TLS/Cloudflare (Full strict, WebSockets on, Rocket Loader off, `X-Forwarded-Proto: https`, Cloudflare Access recommended) | No unauthenticated `/health`; `GET /` (`200 OK` with `--ui-dir`); authenticated (`Bearer` / `orbyn_session` cookie) `GET /api/info`, `GET /api/health/dependencies`, `orbyn status --json` | [`docs/setup.md`](https://github.com/orbyn-dev/orbyn-engineering/blob/main/docs/setup.md) |
-| `orbyn-notes` (`notes.orbyn.dev`) | Static SPA build (`web/dist/`, Node 24, `VITE_ENGINE_URL` at build time; no app-server `/health`) | Static assets (local dev `5177`) | Static HTTPS edge/origin with `application/wasm` & strict CSP | `GET /` (`200`), `GET /sw.js` (`200`, `Cache-Control: no-cache`), `.wasm` served as `application/wasm` | [`docs/beta-staging.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/beta-staging.md) |
-| `orbyn-recap` (`githubrecap.orbyn.dev`) | Vercel Functions (`vercel.json`, Node `24.x`, `web/dist`) | Managed by Vercel (local dev `PORT` default `8787`) | Vercel custom domain `githubrecap.orbyn.dev` | `GET /api/health` (`200`, `{"ok":true,"github":<bool>,"year":<UTC year>}`), `GET /robots.txt`, `GET /sitemap.xml` | [`README.md`](https://github.com/orbyn-dev/orbyn-recap/blob/main/README.md) |
+| `orbyn-notes` (`notes.orbyn.dev`) | Static SPA build (`web/dist/`, Node 24, `VITE_ENGINE_URL` at build time; no app-server `/health`) | Static assets (local dev `5177`) | Static HTTPS edge/origin with `application/wasm` & strict CSP | `GET /` (`200`), `GET /sw.js` (`200`, `Cache-Control: no-cache`), `.wasm` served as `application/wasm` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/deployment.md) ([`docs/beta-staging.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/beta-staging.md)) |
+| `orbyn-recap` (`githubrecap.orbyn.dev`) | Vercel Functions (`vercel.json`, Node `24.x`, `web/dist`) | Managed by Vercel (local dev `PORT` default `8787`) | Vercel custom domain `githubrecap.orbyn.dev` | `GET /api/health` (`200`, `{"ok":true,"github":<bool>,"year":<UTC year>}`), `GET /robots.txt`, `GET /sitemap.xml` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-recap/blob/main/docs/deployment.md) |
 | `orbyn-doc` (`doc.orbyn.dev`) | Cloudflare Workers static assets (`wrangler.jsonc`) or `Dockerfile` (`nginxinc/nginx-unprivileged:alpine`) | `127.0.0.1:${DOC_PORT:-18084}:8080` (container `:8080`) | Workers static assets or Tunnel `http://127.0.0.1:18084` | `GET /healthz` (`200 ok`, nginx), `GET /` (`200`) | [this guide](#deploying-docorbyndev) |
 | `orbyn-designs` (`designs.orbyn.dev`) | Static HTML catalogs (`artifacts/`, Orbyn products only) | Static assets (no runtime container port) | Static edge/origin | `GET /` (`200`) | [`README.md`](https://github.com/orbyn-dev/orbyn-designs/blob/main/README.md) |
 | `orbyn.dev` (`orbyn.dev`) | Zero-dependency Node `22` static generator (`scripts/build-site.mjs`), Cloudflare Workers / nginx Docker | Static assets / nginx `:8080` | Live at [`https://orbyn.dev`](https://orbyn.dev) | `GET /` (`200`) | [`orbyn-dev/orbyn.dev`](https://github.com/orbyn-dev/orbyn.dev) |
-
-> **Note:** Individual repositories are adding dedicated `docs/deployment.md` runbooks alongside their existing READMEs and staging docs.
 
 ## Environment variable matrix
 
@@ -124,13 +122,14 @@ Run these checks before and after every rollout:
 2. **Run database migrations before starting new app containers:**
    - `orbyn-engine`: run `orbyn migrate` via `docker compose -f compose.staging.yaml run --rm migrate` (or `./scripts/deploy-staging.sh`).
    - `orbyn-compute`: let the `migrate` init container complete against `COMPUTE_DATABASE_URL` before `compute-hub` serves traffic.
-3. **Run health-check smoke tests on loopback or through the edge:**
-   ```sh
-   curl -fsS http://127.0.0.1:18080/health
-   curl -fsS http://127.0.0.1:18083/healthz
-   curl -fsS http://127.0.0.1:19090/health
-   curl -fsS http://127.0.0.1:18081/healthz
-   curl -fsS http://127.0.0.1:18084/healthz
-   ```
-   Verify `orbyn-engine` keyservice (`GET /v1/keys`, `GET /v1/log/head`), internal session check (`POST http://server:8081/internal/v1/sessions/check`), and `GET /version.txt` on `orbyn-account` and `orbyn-planner`.
+3. **Run health-check smoke tests on loopback or through the edge:** Verify `orbyn-engine` (`/health`, `/v1/keys`, `/v1/log/head`, `POST http://server:8081/internal/v1/sessions/check`), `orbyn-compute` (`/ready`, `/health`), and `/healthz` + `/version.txt` on `orbyn-account` and `orbyn-planner` (loopback smoke commands below).
 4. **Verify CORS origins and account cutover state:** Confirm `ORBYN_ALLOWED_ORIGINS`, `ORBYN_KS_ALLOWED_ORIGINS`, and `COMPUTE_ALLOWED_ORIGINS` match every deployed HTTPS origin, and confirm 7-day deletion and 24-hour delete-unused links have drained before retiring the temporary `orbyn-planner` staging account route.
+
+```sh
+curl -fsS http://127.0.0.1:18080/health
+curl -fsS http://127.0.0.1:18083/healthz
+curl -fsS http://127.0.0.1:19090/ready
+curl -fsS http://127.0.0.1:19090/health
+curl -fsS http://127.0.0.1:18081/healthz
+curl -fsS http://127.0.0.1:18084/healthz
+```
