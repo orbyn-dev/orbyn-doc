@@ -29,7 +29,8 @@ All repositories live under `https://github.com/orbyn-dev`:
 - [`orbyn-planner`](https://github.com/orbyn-dev/orbyn-planner) — Tasks, lists, projects, calendar, and sharing (`PolyForm Strict License 1.0.0`; engine crates `MIT OR Apache-2.0`)
 - [`orbyn-notes`](https://github.com/orbyn-dev/orbyn-notes) — Offline-first encrypted notes, Study, Journal, and Clips (`PolyForm Strict License 1.0.0`)
 - [`orbyn-recap`](https://github.com/orbyn-dev/orbyn-recap) — GitHub year-in-review story and PNG poster (`PolyForm Strict License 1.0.0`)
-- [`orbyn-designs`](https://github.com/orbyn-dev/orbyn-designs) — Design frame catalogs, themes, briefs, and PR visual diffs
+- [`orbyn-designs`](https://github.com/orbyn-dev/orbyn-designs) — Design frame catalogs, themes, briefs, and PR visual diffs (public for engineers and contributors working on Orbyn products only; not for third-party or unrelated products)
+- `orbyn-account` (`account.orbyn.dev`, planned) — Dedicated Orbyn Account web portal (sign-up, sign-in, 2FA, devices, connected apps)
 - [`orbyn-fullstack-skills`](https://github.com/orbyn-dev/orbyn-fullstack-skills) — Portable skills library for coding agents (`MIT`)
 - [`orbyn.dev`](https://github.com/orbyn-dev/orbyn.dev) — Product home site (`PolyForm Strict License 1.0.0`)
 
@@ -37,10 +38,23 @@ See [Repositories](docs/repos.md) for stacks, entry docs, and status details.
 
 ## Domains
 
-- **Live:** [`orbyn.dev`](https://orbyn.dev) — product-line home site (early overview; no apps launched yet).
-- **Planned:** `doc.orbyn.dev` (public docs hub), `designs.orbyn.dev` (`orbyn-designs` catalogs), `api.orbyn.dev`, `account.orbyn.dev`, `log.orbyn.dev`, `compute.orbyn.dev`, `githubrecap.orbyn.dev`, `planner.orbyn.dev`, `notes.orbyn.dev`, and `engineer.orbyn.dev`.
+Each `<product>.orbyn.dev` hostname maps 1-to-1 to its dedicated owning repository:
 
-See [Domains](docs/repos.md#domains) for the full host table and staging hostnames.
+- **Live:** [`orbyn.dev`](https://orbyn.dev) → `orbyn-dev/orbyn.dev` (product-line home site; no apps launched yet).
+- **Planned (1-to-1 repo ownership):** `doc.orbyn.dev` → `orbyn-doc`, `designs.orbyn.dev` → `orbyn-designs` (Orbyn product engineers & contributors only), `api.orbyn.dev` & `log.orbyn.dev` → `orbyn-engine`, `account.orbyn.dev` → `orbyn-account` (planned), `engineer.orbyn.dev` → `orbyn-engineering`, `compute.orbyn.dev` → `orbyn-compute`, `planner.orbyn.dev` → `orbyn-planner`, `notes.orbyn.dev` → `orbyn-notes`, and `githubrecap.orbyn.dev` → `orbyn-recap`.
+
+See [Domains](docs/repos.md#domains) for the full 1-to-1 ownership table and staging hostnames.
+
+## Local docs site
+
+Build and preview the `doc.orbyn.dev` static site locally (requires Node.js `>= 22`, zero external npm dependencies):
+
+```sh
+npm run build   # Build static HTML and search index into dist/
+npm run serve   # Preview dist/ at http://127.0.0.1:4173
+npm run check   # Verify secrets/paths, Markdown links, and built HTML links
+npm test        # Run static site generator tests
+```
 
 ## Getting started
 

@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { isSafeHref, renderInline, renderMarkdown } from './build-site.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const DIST = path.join(ROOT, 'dist');
+
+function collectHtmlFiles(dir) {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) results.push(...collectHtmlFiles(full));
+    else if (entry.name.endsWith('.html')) results.push(full);
+  }
+  return results;
+}
+
+test('npm run build emits all expected pages and assets', () => {
+  const stdout = execFileSync('npm', ['run', 'build'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.match(stdout, /Built 6 documentation pages/);
+
+  const expected = [
+    'index.html',
+    'architecture/index.html',
+    'local-setup/index.html',
+    'design-workflow/index.html',
+    'repos/index.html',
+    'contributing/index.html',
+    '404.html',
+    'favicon.svg',
+    'assets/site.css',
+    'assets/site.js',
+    'search-index.json',
+    '_headers',
+  ];
+
+  for (const rel of expected) {
+    assert.ok(fs.existsSync(path.join(DIST, rel)), `Expected dist/${rel} to exist`);
+  }
+});
+
+test('rendered HTML includes Orbyn-products-only policy and account/ownership updates', () => {
+  const designHtml = fs.readFileSync(path.join(DIST, 'design-workflow/index.html'), 'utf8');
+  assert.match(designHtml, /Orbyn products only:/);
+  assert.match(designHtml, /not for third-party or unrelated products/);
+  assert.match(designHtml, /callout-warning/);
+
+  const reposHtml = fs.readFileSync(path.join(DIST, 'repos/index.html'), 'utf8');
+  assert.match(reposHtml, /Orbyn products only/);
+  assert.match(reposHtml, /orbyn-account/);
+  assert.match(reposHtml, /account\.orbyn\.dev/);
+  assert.match(reposHtml, /account-staging\.orbyn\.dev/);
+
+  const archHtml = fs.readFileSync(path.join(DIST, 'architecture/index.html'), 'utf8');
+  assert.match(archHtml, /id="domain-and-repository-ownership"/);
+  assert.match(archHtml, /account\.orbyn\.dev/);
+});
+
+test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim theme tokens', () => {
+  const htmlFiles = collectHtmlFiles(DIST);
+  assert.equal(htmlFiles.length, 7);
+
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(file, 'utf8');
+    const hrefs = [...html.matchAll(/\bhref="([^"]+)"/g)].map((m) => m[1]);
+    for (const href of hrefs) {
+      if (/^https?:\/\//i.test(href)) continue;
+      assert.ok(!href.includes('.md'), `Unexpected internal .md href "${href}" in ${file}`);
+    }
+    assert.match(html, /data-theme-value="light"/);
+    assert.match(html, /data-theme-value="dark"/);
+    assert.match(html, /data-theme-value="dim"/);
+  }
+
+  const css = fs.readFileSync(path.join(DIST, 'assets/site.css'), 'utf8');
+  assert.match(css, /\[data-theme="light"\]/);
+  assert.match(css, /\[data-theme="dark"\]/);
+  assert.match(css, /\[data-theme="dim"\]/);
+  assert.match(css, /#161616/);
+  assert.match(css, /#0a0a0a/);
+  assert.match(css, /#f6f6f6/);
+});
+
+test('search-index.json is valid JSON covering all 6 docs pages', () => {
+  const raw = fs.readFileSync(path.join(DIST, 'search-index.json'), 'utf8');
+  const index = JSON.parse(raw);
+  assert.ok(Array.isArray(index));
+  assert.equal(index.length, 6);
+
+  const routes = new Set(index.map((entry) => entry.route));
+  for (const route of ['/', '/architecture/', '/local-setup/', '/design-workflow/', '/repos/', '/contributing/']) {
+    assert.ok(routes.has(route), `search-index.json missing route ${route}`);
+  }
+});
+
+test('markdown renderer escapes raw HTML, strips unsafe schemes, and renders image alt code cleanly', () => {
+  const sample = '# Title\n\nUse `VITE_ENGINE_URL` and `<script>alert(1)</script>` or orbyn_local_db.\n\n<img src=x onerror=alert(1)>';
+  const rendered = renderMarkdown(sample, 'README.md');
+  assert.ok(!rendered.html.includes('<script>'));
+  assert.ok(!rendered.html.includes('<img src=x'));
+  assert.match(rendered.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(rendered.html, /orbyn_local_db/);
+  assert.ok(!rendered.html.includes('<em>local</em>'));
+
+  assert.equal(isSafeHref('java\tscript:alert(1)'), false);
+  assert.equal(isSafeHref(' \x00data:text/html,<script>'), false);
+  assert.equal(isSafeHref('https://orbyn.dev'), true);
+  assert.equal(isSafeHref('/repos/#domains'), true);
+  assert.equal(isSafeHref('docs/repos.md'), true);
+
+  const imgHtml = renderInline('![Logo `orbyn_ring`](/favicon.svg)', 'README.md');
+  assert.equal(imgHtml, '<img src="/favicon.svg" alt="Logo orbyn_ring">');
+  assert.ok(!imgHtml.includes('\x00'));
+});
+
+test('deployment and responsive sidebar configs satisfy security and mobile drawer rules', () => {
+  const nginxConf = fs.readFileSync(path.join(ROOT, 'nginx.conf'), 'utf8');
+  const assetsBlock = nginxConf.match(/location \/assets\/\s*\{[^}]+\}/)?.[0] || '';
+  assert.match(assetsBlock, /X-Content-Type-Options/);
+  assert.match(assetsBlock, /X-Frame-Options/);
+  assert.match(assetsBlock, /Referrer-Policy/);
+
+  const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /FROM nginxinc\/nginx-unprivileged:alpine/);
+
+  const css = fs.readFileSync(path.join(DIST, 'assets/site.css'), 'utf8');
+  assert.match(css, /@media \(min-width: 861px\)\s*\{\s*\[data-nav-collapsed="true"\]/);
+});
+
+test('node scripts/check-docs.mjs exits 0 cleanly', () => {
+  const stdout = execFileSync('node', ['scripts/check-docs.mjs'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.match(stdout, /check-docs passed/);
+});

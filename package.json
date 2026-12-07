@@ -1,0 +1,16 @@
+{
+  "name": "orbyn-doc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static documentation hub for doc.orbyn.dev",
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "serve": "node scripts/serve-site.mjs",
+    "check": "node scripts/check-docs.mjs",
+    "test": "node --test scripts/build-site.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
