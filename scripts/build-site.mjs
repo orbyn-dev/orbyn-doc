@@ -31,6 +31,13 @@ export const PAGES = [
     group: 'Guides',
   },
   {
+    source: 'docs/deployment.md',
+    route: '/deployment/',
+    outFile: 'deployment/index.html',
+    navTitle: 'Deployment',
+    group: 'Guides',
+  },
+  {
     source: 'docs/design-workflow.md',
     route: '/design-workflow/',
     outFile: 'design-workflow/index.html',
