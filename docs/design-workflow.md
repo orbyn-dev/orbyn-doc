@@ -14,12 +14,13 @@ Repository: [`orbyn-dev/orbyn-designs`](https://github.com/orbyn-dev/orbyn-desig
 | --- | --- |
 | `artifacts/` | Single-file HTML frame catalogs (16 pages, including `engineer-designs.html`, `engineer-designs-2.html`, `crew-designs.html`, `account-designs.html`, `planner-designs.html`, `notes-designs.html`, `components.html`) |
 | `kit/` | Python generators and patchers (`kit.py`, `fix_chrome.py`, `site.py`, `account.py`, `build_eng.py`, etc.) that produce `artifacts/` HTML files |
-| `briefs/` | Scoped implementation briefs (such as `briefs/engineering-design-match/BRIEF.md`) |
+| `briefs/` | Scoped implementation briefs, including the shared [`briefs/orbyn-house-rules.md`](https://github.com/orbyn-dev/orbyn-designs/blob/main/briefs/orbyn-house-rules.md) house-style contract and `briefs/engineering-design-match/BRIEF.md` |
 | `previews/` | Iframe previews used by the `orbyn.dev` Designs page |
 | `tools/pr-preview/` | Playwright screenshot renderer (`render.mjs`) and PR comment generator |
 
 ### Themes and visual review
 
+- Shared house-style rules (Light/Dark/Dim surface tokens, three-colour discipline, `224px` sidebar rail, `44px` top bar, Geist + JetBrains Mono typography, and concise empty-state copy) are locked in [`briefs/orbyn-house-rules.md`](https://github.com/orbyn-dev/orbyn-designs/blob/main/briefs/orbyn-house-rules.md).
 - Every frame supports three themes: **Light**, **Dark**, and **Dim**.
 - On pull requests that modify `artifacts/` or `previews/`, `.github/workflows/design-preview.yml` runs `tools/pr-preview/render.mjs` with Chromium at `1280px` width and posts a **Design preview** comment showing before/after screenshots in Light, Dark, and Dim.
 
