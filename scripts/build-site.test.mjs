@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { renderMarkdown } from './build-site.mjs';
+import { isSafeHref, renderInline, renderMarkdown } from './build-site.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -101,7 +101,7 @@ test('search-index.json is valid JSON covering all 6 docs pages', () => {
   }
 });
 
-test('markdown renderer escapes raw HTML and preserves snake_case identifiers', () => {
+test('markdown renderer escapes raw HTML, strips unsafe schemes, and renders image alt code cleanly', () => {
   const sample = '# Title\n\nUse `VITE_ENGINE_URL` and `<script>alert(1)</script>` or orbyn_local_db.\n\n<img src=x onerror=alert(1)>';
   const rendered = renderMarkdown(sample, 'README.md');
   assert.ok(!rendered.html.includes('<script>'));
@@ -109,6 +109,30 @@ test('markdown renderer escapes raw HTML and preserves snake_case identifiers', 
   assert.match(rendered.html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(rendered.html, /orbyn_local_db/);
   assert.ok(!rendered.html.includes('<em>local</em>'));
+
+  assert.equal(isSafeHref('java\tscript:alert(1)'), false);
+  assert.equal(isSafeHref(' \x00data:text/html,<script>'), false);
+  assert.equal(isSafeHref('https://orbyn.dev'), true);
+  assert.equal(isSafeHref('/repos/#domains'), true);
+  assert.equal(isSafeHref('docs/repos.md'), true);
+
+  const imgHtml = renderInline('![Logo `orbyn_ring`](/favicon.svg)', 'README.md');
+  assert.equal(imgHtml, '<img src="/favicon.svg" alt="Logo orbyn_ring">');
+  assert.ok(!imgHtml.includes('\x00'));
+});
+
+test('deployment and responsive sidebar configs satisfy security and mobile drawer rules', () => {
+  const nginxConf = fs.readFileSync(path.join(ROOT, 'nginx.conf'), 'utf8');
+  const assetsBlock = nginxConf.match(/location \/assets\/\s*\{[^}]+\}/)?.[0] || '';
+  assert.match(assetsBlock, /X-Content-Type-Options/);
+  assert.match(assetsBlock, /X-Frame-Options/);
+  assert.match(assetsBlock, /Referrer-Policy/);
+
+  const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /FROM nginxinc\/nginx-unprivileged:alpine/);
+
+  const css = fs.readFileSync(path.join(DIST, 'assets/site.css'), 'utf8');
+  assert.match(css, /@media \(min-width: 861px\)\s*\{\s*\[data-nav-collapsed="true"\]/);
 });
 
 test('node scripts/check-docs.mjs exits 0 cleanly', () => {

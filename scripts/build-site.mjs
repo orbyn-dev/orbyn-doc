@@ -97,12 +97,15 @@ export function rewriteHref(rawHref, sourceFile) {
   return trimmed;
 }
 
-function isSafeHref(href) {
-  const lower = href.trim().toLowerCase();
-  if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:')) {
-    return false;
-  }
-  return true;
+export function isSafeHref(href) {
+  const cleaned = href.replace(/[\u0000-\u0020]+/g, '');
+  if (!cleaned) return false;
+  if (cleaned.startsWith('/') || cleaned.startsWith('#')) return true;
+  const lower = cleaned.toLowerCase();
+  if (/^(https?:|mailto:)/.test(lower)) return true;
+  const firstDelim = cleaned.search(/[/?#]/);
+  const prefix = firstDelim === -1 ? cleaned : cleaned.slice(0, firstDelim);
+  return !prefix.includes(':');
 }
 
 export function stripMarkdownInline(text) {
@@ -138,7 +141,7 @@ function applyEmphasisAndEscape(raw) {
   return out;
 }
 
-function extractCodeSpans(text, codeTokens) {
+function extractCodeSpans(text, codeTokens, codeRawTokens) {
   let result = '';
   let i = 0;
   while (i < text.length) {
@@ -161,6 +164,7 @@ function extractCodeSpans(text, codeTokens) {
         }
         const token = `\x00C${codeTokens.length}\x00`;
         codeTokens.push(`<code>${escapeHtml(inner)}</code>`);
+        codeRawTokens.push(inner);
         result += token;
         i = closeIdx + tickCount;
         continue;
@@ -212,8 +216,9 @@ function parseLinkDestination(str, startIdx) {
 
 export function renderInline(text, sourceFile) {
   const codeTokens = [];
+  const codeRawTokens = [];
   const linkTokens = [];
-  const withCode = extractCodeSpans(text, codeTokens);
+  const withCode = extractCodeSpans(text, codeTokens, codeRawTokens);
 
   let withLinks = '';
   let i = 0;
@@ -239,11 +244,15 @@ export function renderInline(text, sourceFile) {
           const resolved = rewriteHref(dest.href, sourceFile);
           if (isSafeHref(resolved)) {
             const labelHtml = restoreTokens(applyEmphasisAndEscape(labelRaw), codeTokens, null);
+            const altPlain = stripMarkdownInline(labelRaw).replace(
+              /\x00C(\d+)\x00/g,
+              (_, idx) => codeRawTokens[Number(idx)],
+            );
             const isExternal = /^https?:\/\//i.test(resolved);
             const attrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
             const titleAttr = dest.title ? ` title="${escapeHtml(dest.title)}"` : '';
             const html = isImage
-              ? `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(stripMarkdownInline(labelRaw))}"${titleAttr}>`
+              ? `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(altPlain)}"${titleAttr}>`
               : `<a href="${escapeHtml(resolved)}"${titleAttr}${attrs}>${labelHtml}</a>`;
             const token = `\x00L${linkTokens.length}\x00`;
             linkTokens.push(html);
@@ -991,15 +1000,16 @@ body {
   min-height: calc(100vh - var(--header-height));
 }
 
-[data-nav-collapsed="true"] .shell {
-  grid-template-columns: 0 minmax(0, 1fr) 204px;
-}
-
-[data-nav-collapsed="true"] .sidebar {
-  width: 0;
-  padding: 0;
-  border-right: 0;
-  overflow: hidden;
+@media (min-width: 861px) {
+  [data-nav-collapsed="true"] .shell {
+    grid-template-columns: 0 minmax(0, 1fr) 204px;
+  }
+  [data-nav-collapsed="true"] .sidebar {
+    width: 0;
+    padding: 0;
+    border-right: 0;
+    overflow: hidden;
+  }
 }
 
 .sidebar {
@@ -1459,11 +1469,14 @@ tbody tr:last-child td {
   .shell {
     grid-template-columns: var(--nav-width) minmax(0, 1fr);
   }
-  [data-nav-collapsed="true"] .shell {
-    grid-template-columns: 0 minmax(0, 1fr);
-  }
   .toc {
     display: none;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1160px) {
+  [data-nav-collapsed="true"] .shell {
+    grid-template-columns: 0 minmax(0, 1fr);
   }
 }
 
@@ -1605,16 +1618,14 @@ function buildClientJs() {
       });
   }
 
-  function escapeText(str) {
-    var div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-  }
-
   function renderResults(query) {
     if (!searchResults) return;
+    searchResults.textContent = '';
     if (!searchIndex) {
-      searchResults.innerHTML = '<div class="search-empty">Loading index...</div>';
+      var loading = document.createElement('div');
+      loading.className = 'search-empty';
+      loading.textContent = 'Loading index...';
+      searchResults.appendChild(loading);
       return;
     }
     var q = query.trim().toLowerCase();
@@ -1641,24 +1652,35 @@ function buildClientJs() {
     }
 
     if (matches.length === 0) {
-      searchResults.innerHTML = '<div class="search-empty">No matching documentation found.</div>';
+      var empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = 'No matching documentation found.';
+      searchResults.appendChild(empty);
       return;
     }
 
-    searchResults.innerHTML = matches
-      .slice(0, 12)
-      .map(function (m) {
-        return (
-          '<a class="search-result" role="option" href="' +
-          escapeText(m.href) +
-          '"><div class="search-result-title">' +
-          escapeText(m.title) +
-          '</div><div class="search-result-snippet">' +
-          escapeText(m.snippet) +
-          '</div></a>'
-        );
-      })
-      .join('');
+    var frag = document.createDocumentFragment();
+    var limit = Math.min(matches.length, 12);
+    for (var k = 0; k < limit; k++) {
+      var m = matches[k];
+      var link = document.createElement('a');
+      link.className = 'search-result';
+      link.setAttribute('role', 'option');
+      link.setAttribute('href', m.href);
+
+      var titleEl = document.createElement('div');
+      titleEl.className = 'search-result-title';
+      titleEl.textContent = m.title;
+
+      var snippetEl = document.createElement('div');
+      snippetEl.className = 'search-result-snippet';
+      snippetEl.textContent = m.snippet;
+
+      link.appendChild(titleEl);
+      link.appendChild(snippetEl);
+      frag.appendChild(link);
+    }
+    searchResults.appendChild(frag);
   }
 
   function openSearch() {
