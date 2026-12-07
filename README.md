@@ -8,6 +8,7 @@ Public documentation hub for the Orbyn product line. Status across the suite is 
 | --- | --- |
 | [Architecture](docs/architecture.md) | Suite topology, trust boundaries, auth, encrypted sync, and client connections |
 | [Local setup](docs/local-setup.md) | Running `orbyn-engine` locally and wiring each app against it |
+| [Deployment](docs/deployment.md) | End-to-end setup order, deployment matrix, environment variables, and `doc.orbyn.dev` hosting |
 | [Design and skills workflow](docs/design-workflow.md) | Working with `orbyn-designs` frame catalogs and `orbyn-fullstack-skills` |
 | [Repositories](docs/repos.md) | Full product-line repository directory, stacks, licenses, and entry points |
 | [Contributing](CONTRIBUTING.md) | Verification rules and link checks for documentation changes |
