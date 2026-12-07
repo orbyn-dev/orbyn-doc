@@ -35,6 +35,13 @@ All repositories live under `https://github.com/orbyn-dev`:
 
 See [Repositories](docs/repos.md) for stacks, entry docs, and status details.
 
+## Domains
+
+- **Live:** [`orbyn.dev`](https://orbyn.dev) — product-line home site (early overview; no apps launched yet).
+- **Planned:** `doc.orbyn.dev` (public docs hub), `designs.orbyn.dev` (`orbyn-designs` catalogs), `api.orbyn.dev`, `account.orbyn.dev`, `log.orbyn.dev`, `compute.orbyn.dev`, `githubrecap.orbyn.dev`, `planner.orbyn.dev`, `notes.orbyn.dev`, and `engineer.orbyn.dev`.
+
+See [Domains](docs/repos.md#domains) for the full host table and staging hostnames.
+
 ## Getting started
 
 Follow [Local setup](docs/local-setup.md) to boot a local `orbyn-engine` stack on `http://127.0.0.1:8080` and run `orbyn-engineering`, `orbyn-planner`, `orbyn-compute`, `orbyn-notes`, or `orbyn-recap`. Use test data only on local stacks.

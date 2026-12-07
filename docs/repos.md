@@ -14,3 +14,19 @@ Product-line directory for `https://github.com/orbyn-dev`. All products are curr
 | [`orbyn-designs`](https://github.com/orbyn-dev/orbyn-designs) | Design source catalogs, themes, briefs, and Playwright PR visual diffs | Single-file HTML (`artifacts/`), Python (`kit/`), Playwright (`tools/pr-preview/`) | No `LICENSE` file | Active | `README.md`, `CONTRIBUTING.md`, `artifacts.json`, `briefs/` |
 | [`orbyn-fullstack-skills`](https://github.com/orbyn-dev/orbyn-fullstack-skills) | Portable engineering, design, UX, and CI skills (`50` skills) for coding agents | Markdown skills (`skills/`), cross-harness instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`) | `MIT` | Active | `skills/`, `AGENTS.md` |
 | [`orbyn.dev`](https://github.com/orbyn-dev/orbyn.dev) | Product home site | Zero-dependency Node `22` static generator (`scripts/build-site.mjs`, `scripts/serve-site.mjs`), Cloudflare Workers / nginx Docker | `PolyForm Strict License 1.0.0` | Active site repo | `scripts/`, `site/previews/` |
+
+## Domains
+
+Public and planned `*.orbyn.dev` hostnames across the product line:
+
+| Domain | Target | Status | Notes |
+| --- | --- | --- | --- |
+| [`orbyn.dev`](https://orbyn.dev) | Product home site (`orbyn.dev`) | Live | Early product-line overview; no apps launched yet |
+| `doc.orbyn.dev` | Public documentation hub (`orbyn-doc`) | Planned | Planned public host for this repository |
+| `designs.orbyn.dev` | Design frame catalogs (`orbyn-designs`) | Planned | Planned public host for `artifacts/` HTML catalogs |
+| `api.orbyn.dev` | `orbyn-engine` API | Planned | Staging host: `api-staging.orbyn.dev` |
+| `account.orbyn.dev` | Account management UI | Planned | Staging host: `account-staging.orbyn.dev` |
+| `log.orbyn.dev` | Transparency log (`orbyn-engine`) | Planned | Staging host: `log-staging.orbyn.dev` |
+| `compute.orbyn.dev` | `orbyn-compute` hub | Planned | Staging host: `compute-staging.orbyn.dev` |
+| `githubrecap.orbyn.dev` | `orbyn-recap` | Planned | GitHub year-in-review story and PNG poster |
+| `planner.orbyn.dev`, `notes.orbyn.dev`, `engineer.orbyn.dev` | App web surfaces | Planned | Planned app domains (`engineer-staging.orbyn.dev` for staging) |
