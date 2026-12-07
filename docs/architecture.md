@@ -87,7 +87,7 @@ When `ORBYN_INTERNAL_ADDR` is set on `orbyn-engine` (for example `127.0.0.1:8081
 
 Each `<product>.orbyn.dev` domain is owned 1-to-1 by its dedicated repository under `orbyn-dev`:
 
-- **Account portal (`account.orbyn.dev`):** Planned dedicated `orbyn-account` repository (React 19, TypeScript, Vite, `orbyn-wasm`, and generated TypeScript contracts from `orbyn-engine`) connecting directly to `orbyn-engine` over HTTPS and WebSockets (`WSS`) for sign-up, sign-in, 2FA, device management, and connected apps. While `orbyn-account` is not yet published, `account-staging.orbyn.dev` is temporarily routed to `orbyn-planner`'s web container.
+- **Account portal (`account.orbyn.dev`):** Dedicated [`orbyn-account`](https://github.com/orbyn-dev/orbyn-account) repository (React 19, TypeScript, Vite on port `5174`, `orbyn-wasm`, generated TypeScript contracts from `orbyn-engine`, and an unprivileged static nginx container with strict CSP) connecting directly to `orbyn-engine` over HTTPS and WebSockets (`WSS`) for `/sign-in`, `/sign-up`, `/protection`, `/protection/two-factor`, `/devices`, `/delete-account`, `/cancel-deletion`, and `/delete-unused`. Until the dedicated `orbyn-account` container is deployed on staging, `account-staging.orbyn.dev` is temporarily routed to `orbyn-planner`'s web container.
 - **Design catalogs (`designs.orbyn.dev`):** Owned by [`orbyn-designs`](https://github.com/orbyn-dev/orbyn-designs), which is public for Orbyn product engineers and contributors only (not for third-party or unrelated products).
 
 See [Domains](repos.md#domains) for the full 1-to-1 domain-to-repository mapping.
