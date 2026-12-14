@@ -71,16 +71,16 @@ When `ORBYN_INTERNAL_ADDR` is set on `orbyn-engine` (for example `127.0.0.1:8081
 
 | Repository | Engine transport | Local storage / ownership |
 | --- | --- | --- |
-| `orbyn-engineering` | `orbyn-device-client` (`DeviceApp::Engineering`) behind Cargo feature `engine-client`; debug builds accept `ORBYN_ENGINE_URL=http://127.0.0.1:8080` (loopback only, mutually exclusive with `ORBYN_ACCOUNT_DEV`) | `crates/orbyn-core` + `SQLite` managed by `orbynd`; React `19.3` UI in `web/` and Tauri 2 shell in `desktop/` |
+| `orbyn-engineering` | `orbyn-device-client` (`DeviceApp::Engineering`) behind Cargo feature `engine-client`; debug builds accept `ORBYN_ENGINE_URL=http://127.0.0.1:8080` (loopback only, mutually exclusive with `ORBYN_ACCOUNT_DEV`) | `orbyn-store` (`SQLite`), `orbyn-core`, `orbyn-host`, `orbyn-code-sandbox`, and `orbynd`; Node `engine-host/`; React `19.3` UI in `web/`; Tauri 2 shell in `desktop/src-tauri` and opt-in GPUI host primitives in `desktop/src-gpui` ([details](engineering.md)) |
 | `orbyn-planner` | `orbyn-wasm` (`WasmAuthCrypto`) talking directly to `VITE_ENGINE_URL` (default `http://localhost:8080`) or `desktop/config.json` `engineUrl` / `ORBYN_ENGINE_URL` | Local browser/client storage; React `19.3` UI in `web/` and thin Tauri 2 window shell in `desktop/` |
-| `orbyn-compute` | `compute-node` uses `HttpEngineClient` against `engine_url` (`app: "compute"`); `compute-hub` calls `POST /internal/v1/sessions/check` via `ORBYN_ENGINE_INTERNAL_URL` + `ORBYN_ENGINE_INTERNAL_TOKEN` | `compute-hub` Axum + Postgres state; `compute-node` local daemon; React `19.3` + Tauri 2 tray app in `desktop/` |
+| `orbyn-compute` | `compute-node` uses `HttpEngineClient` against `engine_url` (`app: "compute"`); `compute-hub` calls `POST /internal/v1/sessions/check` via `ORBYN_ENGINE_INTERNAL_URL` + `ORBYN_ENGINE_INTERNAL_TOKEN` | `compute-hub` Axum + Postgres state; `compute-node` local daemon with LRU warm-cache volumes and polyglot sharding; React `19.3` + Tauri 2 tray app in `desktop/` ([details](compute.md)) |
 | `orbyn-notes` | `VITE_ENGINE_URL` enables account entry; local web beta does not sync yet | Single-browser encrypted library in `web/` (Tiptap + React `19.3`) + Tauri 2 shell in `web/src-tauri/` |
 
 ## Trust boundaries
 
 1. **Client-side encryption:** Plaintext record contents and device private keys never leave the client unencrypted.
 2. **Offline-first local copies:** Applications read and write their local store (`SQLite` or client store) directly; the server is not required for local operation.
-3. **Engine credential isolation:** `orbyn-engineering` wraps local coding CLIs (`claude`, `codex`, ACP, AG-UI) using the user's existing CLI logins and does not read or store provider credentials.
+3. **Engine credential isolation:** `orbyn-engineering` wraps local coding CLIs and SDKs (Claude, Codex, Cursor, OpenCode, ACP agents including Gemini CLI and DeepSeek harness `dsh --profile acp`, Muse, Pi, AG-UI) using the user's existing CLI logins and does not read or store provider credentials. See [Orbyn Engineering](engineering.md#supported-engines-and-harnesses).
 4. **Private internal network boundary:** `ORBYN_INTERNAL_ADDR` must stay bound to loopback or a private network between `orbyn-engine` and trusted internal services such as `compute-hub`.
 
 ## Domain and repository ownership
