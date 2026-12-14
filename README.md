@@ -7,6 +7,8 @@ Public documentation hub for the Orbyn product line. Status across the suite is 
 | Document | Covers |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Suite topology, trust boundaries, auth, encrypted sync, and client connections |
+| [Orbyn Engineering](docs/engineering.md) | Workspace crate map, supported engines and background capabilities, Crew/Session Plan workflows, and CI/dev speed tooling |
+| [Orbyn Compute](docs/compute.md) | Polyglot sharding, LRU persistent warm-cache volumes (`CacheMountPolicy`), 10 built-in presets, and MCP tools |
 | [Local setup](docs/local-setup.md) | Running `orbyn-engine` locally and wiring each app against it |
 | [Deployment](docs/deployment.md) | End-to-end setup order, deployment matrix, environment variables, and `doc.orbyn.dev` hosting |
 | [Design and skills workflow](docs/design-workflow.md) | Working with `orbyn-designs` frame catalogs and `orbyn-fullstack-skills` |

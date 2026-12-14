@@ -25,11 +25,13 @@ test('npm run build emits all expected pages and assets', () => {
     cwd: ROOT,
     encoding: 'utf8',
   });
-  assert.match(stdout, /Built 7 documentation pages/);
+  assert.match(stdout, /Built 9 documentation pages/);
 
   const expected = [
     'index.html',
     'architecture/index.html',
+    'engineering/index.html',
+    'compute/index.html',
     'local-setup/index.html',
     'deployment/index.html',
     'design-workflow/index.html',
@@ -71,11 +73,22 @@ test('rendered HTML includes Orbyn-products-only policy and account/ownership up
   assert.match(deployHtml, /19090/);
   assert.match(deployHtml, /18081/);
   assert.match(deployHtml, /18080/);
+
+  const engHtml = fs.readFileSync(path.join(DIST, 'engineering/index.html'), 'utf8');
+  assert.match(engHtml, /orbyn-store/);
+  assert.match(engHtml, /desktop\/src-gpui/);
+  assert.match(engHtml, /backgroundHold/);
+  assert.match(engHtml, /arch-guardrails\.yml/);
+
+  const computeHtml = fs.readFileSync(path.join(DIST, 'compute/index.html'), 'utf8');
+  assert.match(computeHtml, /CacheMountPolicy/);
+  assert.match(computeHtml, /playwright-e2e/);
+  assert.match(computeHtml, /llama-cpp-batch/);
 });
 
 test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim theme tokens', () => {
   const htmlFiles = collectHtmlFiles(DIST);
-  assert.equal(htmlFiles.length, 8);
+  assert.equal(htmlFiles.length, 10);
 
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
@@ -98,14 +111,14 @@ test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim them
   assert.match(css, /#f6f6f6/);
 });
 
-test('search-index.json is valid JSON covering all 7 docs pages', () => {
+test('search-index.json is valid JSON covering all 9 docs pages', () => {
   const raw = fs.readFileSync(path.join(DIST, 'search-index.json'), 'utf8');
   const index = JSON.parse(raw);
   assert.ok(Array.isArray(index));
-  assert.equal(index.length, 7);
+  assert.equal(index.length, 9);
 
   const routes = new Set(index.map((entry) => entry.route));
-  for (const route of ['/', '/architecture/', '/local-setup/', '/deployment/', '/design-workflow/', '/repos/', '/contributing/']) {
+  for (const route of ['/', '/architecture/', '/engineering/', '/compute/', '/local-setup/', '/deployment/', '/design-workflow/', '/repos/', '/contributing/']) {
     assert.ok(routes.has(route), `search-index.json missing route ${route}`);
   }
 });

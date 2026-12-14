@@ -67,7 +67,7 @@ ORBYN_LOCAL_STACK=1 cargo test -p orbyn-device-client --test local_stack -- --ig
 
 ## 2. `orbyn-engineering`
 
-Prerequisites: Rust `>= 1.90`, Node.js (`>= 22.22.2` in 22.x, `>= 24.15.0` in 24.x, or `>= 26`), npm `11.4.0`, and Git.
+Prerequisites: Rust `>= 1.90`, Node.js 22 (`>= 22.22.2 < 23`, matching `.nvmrc`, `web/package.json`, and `engine-host/package.json`), npm `11.4.0`, and Git.
 
 Build the web UI and start `orbynd` wired to the local engine (in debug builds, `ORBYN_ENGINE_URL` only accepts loopback URLs and is mutually exclusive with `ORBYN_ACCOUNT_DEV`):
 
@@ -76,12 +76,14 @@ cd web && npm ci && npm run build && cd ..
 ORBYN_ENGINE_URL=http://127.0.0.1:8080 cargo run -p orbynd --features engine-client --bin orbynd -- serve --ui-dir web/dist
 ```
 
-Unit and lint checks:
+Unit and lint checks (`web/` runs TypeScript 7 native `tsgo` via `tsc --noEmit` and cached ESLint via `eslint . --cache --cache-location node_modules/.cache/eslint`):
 
 ```sh
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 cd web && npm run check && npm test
 ```
+
+Optional local speedups: set `RUSTC_WRAPPER=sccache`, run `cargo nextest run --workspace` (using `.config/nextest.toml`), and use `lld`/`mold` on Linux. See [Orbyn Engineering](engineering.md) for the workspace crate map, engine capabilities, and CI workflows.
 
 End-to-end smoke test against the running local engine:
 
@@ -128,6 +130,7 @@ docker compose -f compose.yaml -f compose.local.yaml up --build -d
 - `compose.local.yaml` sets `ORBYN_ENGINE_INTERNAL_URL` to `http://host.docker.internal:8081` by default (use `http://127.0.0.1:8081` when running `compute-hub` directly on the host).
 - `compute-hub` serves the Web Dashboard on `127.0.0.1:19090` and exposes `/health`.
 - `compute-node` configures `engine_url` to `http://127.0.0.1:8080` with `app: "compute"`.
+- Run `orbyn-compute presets` to list the 10 built-in presets, or `orbyn-compute test [dir]` for auto-sharded polyglot test runs with persistent warm-cache volumes (`--cache-scope`, `--cache-read-only`, `--no-warm-cache`). See [Orbyn Compute](compute.md).
 
 ## 5. `orbyn-notes` and `orbyn-recap`
 

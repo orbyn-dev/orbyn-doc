@@ -45,6 +45,20 @@ export const PAGES = [
     group: 'Guides',
   },
   {
+    source: 'docs/engineering.md',
+    route: '/engineering/',
+    outFile: 'engineering/index.html',
+    navTitle: 'Orbyn Engineering',
+    group: 'Products',
+  },
+  {
+    source: 'docs/compute.md',
+    route: '/compute/',
+    outFile: 'compute/index.html',
+    navTitle: 'Orbyn Compute',
+    group: 'Products',
+  },
+  {
     source: 'docs/repos.md',
     route: '/repos/',
     outFile: 'repos/index.html',
