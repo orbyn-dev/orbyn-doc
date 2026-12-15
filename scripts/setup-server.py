@@ -2,8 +2,10 @@
 """Prepare an explicitly selected Orbyn host. Never deploy or replace existing settings."""
 
 import argparse
+import base64
 from contextlib import ExitStack
 import getpass
+import hmac
 import json
 import os
 from pathlib import Path
@@ -92,10 +94,67 @@ def compose(repo, env_file, *command):
                   *command, cwd=repo)
 
 
+def auth_bytes(value, size):
+    """Require canonical unpadded base64url. Engine verifies the OPAQUE structure."""
+    if not isinstance(value, str) or len(value) != (size * 8 + 5) // 6:
+        raise ValueError
+    raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    if len(raw) != size or base64.urlsafe_b64encode(raw).rstrip(b"=").decode() != value:
+        raise ValueError
+    return raw
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError
+    return fields
+
+
+def auth_versions(ring, field, size, maximum):
+    active, entries = ring.get("active"), ring.get(field)
+    if (type(active) is not int or not 1 <= active <= maximum
+            or not isinstance(entries, dict) or str(active) not in entries):
+        raise ValueError
+    versions = {}
+    for label, value in entries.items():
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", label) or int(label) > maximum:
+            raise ValueError
+        raw = auth_bytes(value, size)
+        if raw in versions:
+            raise ValueError
+        versions[raw] = int(label)
+    return versions
+
+
 def check_auth(value):
-    # Engine serializes its 128-byte OPAQUE setup as unpadded base64url.
-    if not re.fullmatch(r"[A-Za-z0-9_-]{171}", value):
-        raise SetupError("Invalid ORBYN_AUTH_SETUP. Verify the Engine revision or matching backup.")
+    try:
+        # Single quotes protect literal JSON in Compose. Never interpolate or source a file.
+        if "\n" in value or "\r" in value or "\\" in value:
+            raise ValueError
+        if len(value) >= 2 and value[0] == value[-1] == "'":
+            value = value[1:-1]
+        if not value.startswith("{"):
+            auth_bytes(value, 128)
+            return
+        ring = json.loads(value, object_pairs_hook=unique_fields)
+        if set(ring) - {"active", "setups", "support", "sealing"}:
+            raise ValueError
+        support = auth_bytes(ring.get("support"), 32)
+        for raw, version in auth_versions(ring, "setups", 128, 2**31 - 1).items():
+            # HKDF-Extract with no salt, matching Engine's legacy setup export.
+            matches = hmac.compare_digest(hmac.digest(bytes(32), raw, "sha256"), support)
+            if version > ring["active"] or (version == 1) != matches:
+                raise ValueError
+        sealing = ring.get("sealing")
+        if sealing is not None:
+            if (not isinstance(sealing, dict) or set(sealing) - {"active", "keys", "legacy"}
+                    or type(sealing.get("legacy", False)) is not bool):
+                raise ValueError
+            # Older and newer read keys can coexist during a writer rollback.
+            auth_versions(sealing, "keys", 32, 2**32 - 1)
+    except (ValueError, RecursionError):
+        raise SetupError("Invalid ORBYN_AUTH_SETUP. Verify the Engine revision or matching backup.") from None
 
 
 def generate_auth(root, environment):
@@ -296,6 +355,8 @@ def setup(args):
         print("Building Engine and generating the server authentication setup.", flush=True)
         auth = generate_auth(ROOT, environment)
         check_auth(auth)
+        if auth.startswith("{"):
+            auth = f"'{auth}'"
         token = secrets.token_hex(32)
         settings["engine"].update(POSTGRES_PASSWORD=secrets.token_hex(24), ORBYN_AUTH_SETUP=auth,
                                   ORBYN_INTERNAL_TOKEN=token, ORBYN_MAIL_FROM=user, ORBYN_SMTP_URL=url)
