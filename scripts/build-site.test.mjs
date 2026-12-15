@@ -172,7 +172,7 @@ test('Mermaid renders offline with readable source and no executable diagram mar
     ['', 'Compute Hub'],
     ['architecture/', 'Engine API'],
     ['engine/', 'Engine mail worker'],
-    ['compute/', 'Validate session privately'],
+    ['compute/', 'Check grant on private listener', 'Validate session privately'],
     ['deployment/', 'Outbound tunnel', 'Require STARTTLS on port 587'],
   ]) {
     const html = fs.readFileSync(path.join(DIST, route, 'index.html'), 'utf8');

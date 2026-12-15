@@ -132,6 +132,8 @@ cd "$docs"
 python3 scripts/setup-server.py --environment "$target" --confirm-host "$confirmed_host" --gmail-user "${gmail_user:?Ask for the Gmail login}"
 ```
 
+New hosted installations register the [Compute Web callback](docs/deployment.md#compute-web-sign-in) for the selected PC. Existing installations can leave it absent or empty. Follow the linked upgrade steps to opt in.
+
 On a retry with existing files, omit `--gmail-user`. Keep the environment and hostname confirmation. The helper checks the saved files without requesting a new password.
 
 ```bash

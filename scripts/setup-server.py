@@ -125,6 +125,7 @@ def public_settings(environment):
     settings["engine"].update(
         ORBYN_ENV=environment, ORBYN_SIGNUP="invite", ORBYN_MAIL="",
         ORBYN_INTERNAL_ADDR="0.0.0.0:8081", ORBYN_ACCOUNT_URL=origin("account"),
+        ORBYN_COMPUTE_WEB_REDIRECT_URI=origin("compute") + "/",
         ORBYN_ALLOWED_ORIGINS=",".join(origins), ORBYN_KS_ALLOWED_ORIGINS=origin("account"),
     )
     settings["compute"].update(
@@ -184,6 +185,9 @@ def check_existing(paths, expected):
                 raise SetupError(f"Malformed or duplicate setting in {app}.")
             values[key] = value
         for key, value in expected[app].items():
+            # Older installations and explicit opt-outs leave web delegation disabled.
+            if key == "ORBYN_COMPUTE_WEB_REDIRECT_URI" and not values.get(key):
+                continue
             if values.get(key) != value:
                 errors.append(f"{app}: missing or mismatched {key}")
         for key in required.get(app, ()):
