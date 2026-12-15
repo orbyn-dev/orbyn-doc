@@ -45,7 +45,7 @@ A future Engineering client can submit through the local Compute CLI or MCP. The
 ### Authentication and trusted devices
 
 - **OPAQUE (RFC 9807):** Passwords never reach the server; `orbyn-server` stores only the registration record and seals transient sign-in state under `ORBYN_AUTH_SETUP`.
-- **Two-way SAS device pairing:** Adding a new device uses a commitment-and-reveal exchange (`POST /v1/devices/approvals` followed by nonce, reveal, confirm, and 6-digit SAS code verification) so neither device trusts the server to choose keys.
+- **Two-way SAS device pairing:** Two enrolled devices can still need a signed comparison to share encrypted data. Pairing starts at `POST /v1/devices/approvals`. After commitment and reveal, compare the six digits on both screens. The client verifies peer signatures and key access separately from [account enrollment](engine.md#device-status-and-recovery).
 - **App labels:** Devices sign their `DeviceApp` (`planner`, `engineering`, `compute`) into registration and pairing payloads so approvers see which app is requesting access.
 
 ### Encrypted sync and keychain

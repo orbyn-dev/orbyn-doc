@@ -141,6 +141,15 @@ For [Engineering’s local status check](compute.md#check-compute-from-engineeri
 
 See the [Engine authorization contract](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/architecture.md#compute-web-authorization) for the endpoint and expiry rules.
 
+## Device confirmation rollout
+
+1. Start on the staging PC. Record revisions and back up both databases, storage and matching private configuration. Never copy staging credentials or sessions to production.
+2. Apply Engine migrations including `0023_device_approval_email.sql`. Upgrade the API and mail worker together. Verify the public Account origin and [mail delivery](#gmail-smtp) before upgrading clients.
+3. Use authorized test profiles to check [device status and recovery](engine.md#device-status-and-recovery). Test fresh login, a returning browser and an existing pending device if available. Confirm a review link grants nothing. Open an encrypted test record after pairing. Remove the test device from another profile and verify the next protected request fails.
+4. Check that older clients still have a supported path and newer clients handle missing capabilities. Stop on unexpected access, lost edits or unreadable records. Repeat on the production PC only after staging passes and production rollout is approved.
+
+If a client fails, stop distributing that revision and revoke affected grants. Revert only to a build compatible with stored records. Rehearse restores with matching data and keys on staging before any rollback across incompatible versions. Preserve device identities and authentication generations.
+
 ## Authentication key rotation
 
 Keep the existing single `ORBYN_AUTH_SETUP` during normal updates. The setup helper checks existing files without rotating keys or migrating accounts. It accepts the original unpadded base64url value and a one-line JSON configuration. In Compose’s private environment file, surround the entire JSON object with single quotes. Keep double quotes around JSON field names and strings. Never put secret values in chat, logs, Git or command arguments.
