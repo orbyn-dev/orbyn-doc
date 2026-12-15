@@ -1,0 +1,9 @@
+# Server setup from chat
+
+For server provisioning and configuration requests, follow [SERVER-SETUP.md](SERVER-SETUP.md). Documentation edits and tests do not provision a server.
+
+1. Before changing the machine, ask in chat **“Is this PC the staging server or the production server?”** Show the actual hostname. Wait for an explicit answer even on a retry. Never infer the environment from a hostname, checkout, filename or past conversation. Each PC serves one environment. Stop on any mismatch with the saved choice.
+2. Inspect only the selected host. Check whether the expected files and required settings are present without displaying their contents. Ask in chat for all missing operator choices together. Include the Gmail login and sender, approved public hostnames, optional sites, backup destination and whether the Cloudflare tunnel already exists. Do not ask the user to construct an env file or supply database passwords, authentication setup or shared internal tokens.
+3. Ask which protected server input to use for missing secrets. Use a hidden terminal prompt or the server's private secret store for Gmail app passwords and tunnel credentials. Never include credentials in chat, shell arguments, logs, commits or reports. Do not use a personal Gmail password.
+4. Apply the confirmed answers yourself using the runbook. Generate fresh private values only for a verified new installation. Preserve working settings on retries. When an existing file lacks a setting, ask for the missing input, back up privately and change only the approved key. Recover missing identity material from matching backups. Never reset credentials to make a check pass.
+5. Validate before starting services or changing routes. Report file paths, changed key names, environment, service health and pending steps without values. Keep staging and production on separate PCs, even when their Compose filenames match.

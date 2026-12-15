@@ -1,6 +1,6 @@
 # Deployment
 
-For a new server, start with the [server setup runbook](../SERVER-SETUP.md).
+Before setup, ask the user in chat whether this PC is **staging or production**. Wait for an explicit answer. Use the [server setup runbook](../SERVER-SETUP.md) to generate the matching configuration on that PC.
 
 ## Cloudflare Tunnel setup
 
@@ -113,18 +113,10 @@ The host connector adds no container. If you instead use a Compose tunnel profil
 
 ## End-to-end server setup order
 
-1. Follow [Engine setup](engine.md). Prepare private `.env.staging` files from each project's example. In Engine, set `ORBYN_INTERNAL_ADDR=0.0.0.0:8081` inside the container and a private `ORBYN_INTERNAL_TOKEN`. Set `ORBYN_ACCOUNT_URL` to the active account portal and configure `ORBYN_ALLOWED_ORIGINS` and any key-service origins before starting Engine. For Notes staging, add `https://notes-staging.orbyn.dev` to the comma-separated allowlist, keeping the other required web and desktop origins. Configure [SMTP](#gmail-smtp). With Compose v2, Bash and Python 3.9+, run `./scripts/deploy-staging.sh --check`, review the planned changes, then follow the [server runbook](../SERVER-SETUP.md) for a scoped deployment. The full deploy script also pulls changes and prunes dangling Docker images across the host. Leave Engine's legacy `--planner` off. It would claim standalone Planner's port 18081.
-2. In Compute, set `ENGINE_INTERNAL_NETWORK=orbyn-engine-staging_internal`, `ORBYN_ENGINE_INTERNAL_URL=http://server:8081` and the matching `ORBYN_ENGINE_INTERNAL_TOKEN`. Only the Hub needs this private Engine network. Use the [Compute guide](compute.md) for workers.
-3. In Account, Planner and Notes set `VITE_ENGINE_URL` to the public API origin before building. Set Planner's `VITE_ACCOUNT_URL` to the account origin. If Account still points at Planner, follow the [Account cutover](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) and preserve outstanding seven-day deletion and 24-hour unused-account links.
-4. From each of the Compute, Account, Planner and Notes repository roots, run the following after checking the environment file. Confirm migrations exit successfully and the long-running services stay healthy.
-
-```sh
-docker compose --env-file .env.staging -f compose.staging.yaml config --quiet
-docker compose --env-file .env.staging -f compose.staging.yaml up -d --build
-docker compose --env-file .env.staging -f compose.staging.yaml ps -a
-```
-
-For the optional home site, use `docker compose up -d --build web` in `orbyn.dev`. Set `WEB_PORT` if development Engine already occupies 8080. For [Docs](#deploying-docorbyndev), choose one hosting method.
+1. Use the [server setup runbook](../SERVER-SETUP.md) to confirm the machine and fill missing settings. Start [Engine](engine.md) with [SMTP](#gmail-smtp) and the selected hostnames. Validate with `./scripts/deploy-staging.sh --no-pull --check`. The full deployment script can pull changes and prune dangling images across the host. Leave legacy `--planner` off to avoid a port conflict.
+2. Start [Compute](compute.md) after Engine. The helper sets `ENGINE_INTERNAL_NETWORK` to `orbyn-engine-staging_internal` or `orbyn-engine-production_internal`. Hub uses `http://server:8081` with a matching private token. No Cloudflare route is needed for this connection.
+3. Build Account, Planner and Notes with the selected public API and account origins. Use the generated files, including `~/.config/orbyn-server/planner.env` for standalone Planner. For an existing installation, follow the [Account cutover](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) and preserve outstanding seven-day deletion and 24-hour unused-account links.
+4. Confirm migrations exit successfully, verify the running services and then configure the approved routes. Use the same environment for the optional home site and [Docs](#deploying-docorbyndev). Set `WEB_PORT` if port 8080 is occupied.
 
 For optional native Engineering, build the UI and run `orbynd serve --ui-dir web/dist --port 3000 --allowed-host engineer-staging.orbyn.dev` from its repository root. This keeps the listener on loopback and uses per-launch bearer authentication. Keep startup output private. Without `--port`, the daemon chooses an ephemeral port. The separate browser session mode uses `--remote --tls-terminated` and binds all interfaces. Only use it behind an isolated, trusted proxy with access controls.
 
@@ -242,8 +234,13 @@ curl -fsS http://127.0.0.1:19090/ready
 curl -fsS http://127.0.0.1:18083/healthz
 curl -fsS http://127.0.0.1:18081/healthz
 curl -fsS http://127.0.0.1:18085/healthz
-curl -fsS https://api-staging.orbyn.dev/health
-curl -fsS https://compute-staging.orbyn.dev/ready
+case "$(cat "$HOME/.config/orbyn-server/environment")" in
+  staging) suffix=-staging ;;
+  production) suffix= ;;
+  *) exit 1 ;;
+esac
+curl -fsS "https://api${suffix}.orbyn.dev/health"
+curl -fsS "https://compute${suffix}.orbyn.dev/ready"
 ```
 
 Check `/version.txt` on Account, Planner and Notes. Sign in with an approved test account, run `orbyn-compute nodes` and verify a worker can finish a small job. Hub readiness checks Postgres. Only an authenticated request exercises private session validation.
