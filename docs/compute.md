@@ -59,6 +59,18 @@ sequenceDiagram
 
 Account keeps its session and device keys. **Disconnect** clears the dashboard credential and requests its revocation without signing out of Account. If revocation fails, the grant can remain valid until expiry. Signing out of the originating Account session or removing that trusted device invalidates the grant on the next Hub check. If sign-in expires or returns to the wrong tab, start again from the dashboard.
 
+## Check Compute from Engineering
+
+Signing in to one app does not sign you in to the others or sync private device keys. The dashboard can reuse an Account session after consent. Engineering uses its own trusted native session. Planner and Notes still require their own sign-in and local unlock steps.
+
+1. Ask the operator to [enable Compute access](deployment.md#compute-web-sign-in) for the same environment. Sign in locally to Engineering with the `engine-client` feature enabled. Use a release build for staging or production. Debug builds accept only loopback Engine URLs. Complete device approval if prompted.
+2. Open **Settings → Account → Compute** and choose **Check status**. Verify that active nodes, queued jobs and up to five recent job states appear. An empty fleet is valid. Choose **Check status** again to refresh.
+3. To submit jobs or share a worker, [connect a Compute device](#connect-and-verify) separately.
+
+Each check gives Hub a read-only grant valid for at most 60 seconds. The Engine session stays in the local daemon. Remote viewers cannot run the check. It neither opens a browser session nor enables a worker.
+
+If the check fails, verify the Engine environment and device approval. Older devices without the signed `engineering` label need enrollment through the current Engineering client. Renaming the device cannot add that label. If rate limited, wait a minute before retrying.
+
 ## Connect and verify
 
 Use an account on the selected Engine. Ask the operator for the public Engine and Hub URLs. Set `ENGINE_URL`, `HUB_URL` and `EMAIL` in your shell. Supply `ORBYN_PASSWORD` through a secret manager and clear it immediately after login. The terminal prompt may echo input.
