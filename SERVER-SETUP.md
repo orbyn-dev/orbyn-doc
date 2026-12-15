@@ -134,6 +134,8 @@ python3 scripts/setup-server.py --environment "$target" --confirm-host "$confirm
 
 New hosted installations register the [Compute Web callback](docs/deployment.md#compute-web-sign-in) for the selected PC. Existing installations can leave it absent or empty. Follow the linked upgrade steps to opt in.
 
+For an existing single or versioned authentication setup, keep the saved value intact. Read [authentication key rotation](docs/deployment.md#authentication-key-rotation) before any planned change or cutoff.
+
 On a retry with existing files, omit `--gmail-user`. Keep the environment and hostname confirmation. The helper checks the saved files without requesting a new password.
 
 ```bash

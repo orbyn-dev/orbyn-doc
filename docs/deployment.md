@@ -108,7 +108,7 @@ The host connector adds no container. If you instead use a Compose tunnel profil
 ## Security baseline
 
 - Publish only loopback host ports. Keep Postgres (5432), Engine session checks (8081), key-service mutual TLS (8443) and witness endpoints off the tunnel. Never expose the Docker socket.
-- Generate `ORBYN_AUTH_SETUP` once per environment and back it up securely. Replacing it breaks existing password verifiers. Set exact HTTPS origins for each service and trust forwarded client IPs only from your proxy.
+- Generate `ORBYN_AUTH_SETUP` once per environment and back it up securely. Replacing it outright breaks existing password verifiers. Follow [authentication key rotation](#authentication-key-rotation) for an existing installation. Set exact HTTPS origins for each service and trust forwarded client IPs only from your proxy.
 - Use separate production Compose projects, volumes, private networks, image pins and mail credentials. Review [Engine production requirements](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md). Staging defaults include development mail handling and invite gating. Never use logged codes for real accounts.
 
 ## End-to-end server setup order
@@ -140,6 +140,14 @@ To enable an existing installation, use one matching row and the approved deploy
 For [Engineering’s local status check](compute.md#check-compute-from-engineering), deploy an Engine build that also supports `POST /v1/oauth/engineering-compute`. The same callback setting enables both flows. Match Engineering’s `ORBYN_ENGINE_URL` to the Engine URL in the selected row. Verify **Check status** from a trusted Engineering device. If both flows fail, check the callback, Hub’s private connection to Engine and the matching internal credentials without printing them.
 
 See the [Engine authorization contract](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/architecture.md#compute-web-authorization) for the endpoint and expiry rules.
+
+## Authentication key rotation
+
+Keep the existing single `ORBYN_AUTH_SETUP` during normal updates. The setup helper checks existing files without rotating keys or migrating accounts. It accepts the original unpadded base64url value and a one-line JSON configuration. In Compose’s private environment file, surround the entire JSON object with single quotes. Keep double quotes around JSON field names and strings. Never put secret values in chat, logs, Git or command arguments.
+
+1. Before any change, follow [Engine’s rotation procedure](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/auth-rotation.md). Test on staging with separate credentials. Back up the database and its matching secrets, rehearse restoration and apply migration `0022_auth_rotation.sql` using compatible builds. Verify signup and password migration support in each deployed client.
+2. During the maintenance window, stop all API and worker replicas. Preserve the original support key and earlier setups, add the new generation and install identical configuration across that environment. Follow [stored-secret rotation](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/sealing-rotation.md) separately for mail, TOTP and push keys. The helper checks structure and encoding. Engine validates the actual OPAQUE setup.
+3. Verify old and new sign-ins and monitor remaining accounts by generation. Keep earlier generations until migration finishes or the operator explicitly accepts loss of password access for remaining accounts. A cutoff does not revoke sessions. Retain all keys needed to read existing records and backups. Never roll back to a single setup after new-generation writes.
 
 ## Gmail SMTP
 
@@ -179,7 +187,7 @@ When migrating from Maddy, retire old relay settings and duplicate host, port, s
 | --- | --- | --- | --- |
 | `orbyn-engine` | `ORBYN_ENV` | Runtime | Deployment environment mode (`staging`, production, etc.) |
 | `orbyn-engine` | `ORBYN_SIGNUP` | Runtime | Sign-up policy mode (e.g., invite-only gating) |
-| `orbyn-engine` | `ORBYN_AUTH_SETUP` | Runtime | OPAQUE setup secret (`server auth-setup`); generate once, never rotate after sign-ups |
+| `orbyn-engine` | `ORBYN_AUTH_SETUP` | Runtime | Single OPAQUE setup or [versioned setup](#authentication-key-rotation) shared by API and workers |
 | `orbyn-engine` | `ORBYN_ALLOWED_ORIGINS` | Runtime | Comma-separated CORS origin allowlist for public HTTP/WebSocket endpoints |
 | `orbyn-engine` | `ORBYN_ACCOUNT_URL` | Runtime | Public `orbyn-account` portal URL used for account and deletion links |
 | `orbyn-engine` | `ORBYN_KS_ALLOWED_ORIGINS` | Runtime | CORS origin allowlist for `orbyn-keyservice` (`:8480`) |

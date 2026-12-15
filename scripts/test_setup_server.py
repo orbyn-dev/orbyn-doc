@@ -1,6 +1,9 @@
 """Exercise the interactive setup with disposable homes and no external commands."""
 
+import base64
 import contextlib
+import hmac
+import json
 import importlib.util
 import io
 import os
@@ -22,6 +25,16 @@ PRODUCTS = ("engine", "compute", "account", "planner", "notes")
 ADDRESS = "fixture@example.com"
 PASSWORD = "abcdefghijklmnop"
 AUTH = "A" * 171
+
+
+def encoded(byte, size):
+    return base64.urlsafe_b64encode(bytes([byte]) * size).rstrip(b"=").decode()
+
+
+def auth_ring():
+    support = hmac.digest(bytes(32), bytes(128), "sha256")
+    return {"active": 2, "setups": {"1": AUTH, "2": encoded(2, 128)},
+            "support": base64.urlsafe_b64encode(support).rstrip(b"=").decode()}
 
 
 def read_env(path):
@@ -252,6 +265,45 @@ class ServerSetup(unittest.TestCase):
                 self.run_setup(success=False)
                 self.assertEqual(engine.read_text(), invalid)
                 self.auth.assert_not_called()
+
+    def test_versioned_auth_is_verified_without_rewriting_it(self):
+        self.run_setup()
+        self.auth.reset_mock()
+        path = self.paths["engine"]
+        original = path.read_text()
+        ring = auth_ring()
+        for config in [ring, {**ring, "sealing": {"active": 2, "keys": {"2": encoded(3, 32)},
+                                                "legacy": True}},
+                       {**ring, "setups": {"2": encoded(2, 128)}}]:
+            text = original.replace(AUTH, "'" + json.dumps(config) + "'")
+            path.write_text(text)
+            self.run_setup()
+            self.assertEqual(path.read_text(), text)
+        self.auth.assert_not_called()
+
+    def test_invalid_rings_are_redacted_and_preserved(self):
+        self.run_setup()
+        self.auth.reset_mock()
+        path = self.paths["engine"]
+        original = path.read_text()
+        ring = auth_ring()
+        seal = {"active": 1, "keys": {"1": encoded(3, 32)}}
+        malformed = [{"active": True}, {"active": 1}, {"active": 3}, {"support": encoded(3, 32)},
+                     {"setups": {"1": AUTH, "2": AUTH}}, {"setups": {"02": encoded(2, 128)}},
+                     {"unknown": 1}, {"sealing": []}, {"sealing": {**seal, "legacy": 1}},
+                     {"sealing": {**seal, "active": 2}}, {"sealing": {**seal, "keys": {"1": AUTH}}},
+                     {"sealing": {**seal, "keys": {"1": encoded(3, 32), "2": encoded(3, 32)}}}]
+        invalid = [json.dumps({**ring, **changes}) for changes in malformed]
+        invalid.extend([json.dumps(ring).replace("{", '{"active": 2,', 1), "'{}",
+                        AUTH[:-1] + "B", "${ORBYN_AUTH_SETUP}", "{}", "'{}' # extra"])
+        for item in invalid:
+            text = original.replace(AUTH, item)
+            path.write_text(text)
+            _, output = self.run_setup(success=False)
+            self.assertIn("Invalid ORBYN_AUTH_SETUP", output)
+            self.assertNotIn(ring["support"], output)
+            self.assertEqual(path.read_text(), text)
+        self.auth.assert_not_called()
 
     def test_initialized_host_cannot_regenerate_missing_settings(self):
         self.run_setup()
