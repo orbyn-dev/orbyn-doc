@@ -1,34 +1,76 @@
 # Deployment
 
-Unified deployment and operations guide for the `orbyn-dev` suite and `doc.orbyn.dev`.
+## Cloudflare Tunnel setup
 
-> **Important:** All Orbyn products are in early development with no public releases yet. Keep staging and production completely isolated: use separate Postgres databases, separate `ORBYN_AUTH_SETUP` secrets, separate Cloudflare Tunnels, and environment-specific `ORBYN_ALLOWED_ORIGINS`.
+This layout runs **one `cloudflared` service on the host** per environment, outside Docker. Give staging and production separate hosts, tunnels, credentials, databases and storage. This example uses staging Compose defaults. Production hostnames are deployment targets. Verify the actual DNS records and running containers before cutover.
+
+1. Start the [services](#end-to-end-server-setup-order) and [check them locally](#operations-verification-checklist). Leave `CLOUDFLARE_TUNNEL_TOKEN` empty in each project and omit `--profile tunnel`. Engine's local-only warning is expected. Check for older connector containers before switching routes.
+2. In Cloudflare, select the account managing your DNS zone. Open **Networking → Tunnels → Create a tunnel**. Name it for the environment, for example `orbyn-staging`.
+3. Choose the host OS and architecture. Run the dashboard's service installation command privately on that host. It contains a secret token. Allow outbound port **7844** over UDP or TCP to Cloudflare and confirm the connector is healthy. No inbound port forwarding is needed.
+4. Open the tunnel's **Routes → Add route → Published application**. For each selected row below, enter the hostname for this environment. Select **HTTP**, enter the loopback address and port under **Service URL**, leave **Path** blank and save. For example, `api-staging.orbyn.dev` uses `http://127.0.0.1:18080`. Check existing DNS records before switching an occupied name.
+5. Use HTTPS and WSS externally. Keep WebSockets enabled, forward the original host and HTTPS scheme, and bypass caching for authenticated APIs. Protect private web tools with Cloudflare Access before publishing. Interactive login pages on API routes can block native clients. See [Cloudflare's dashboard guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
+
+```mermaid
+flowchart TD
+  Clients[Browsers and native clients] -->|HTTPS and WSS| Edge[Cloudflare]
+  Host[Host cloudflared service] -->|Outbound tunnel| Edge
+  Host -->|Loopback HTTP| Engine[Engine API]
+  Host -->|Loopback HTTP| Hub[Compute Hub]
+  Host -->|Loopback HTTP| Apps[Account, Planner and Notes]
+  Hub -->|Private session check on 8081| Engine
+  Engine --> Identity[(Engine Postgres)]
+  Mail[Engine mail worker] --> Identity
+  Hub --> Jobs[(Compute Postgres)]
+```
+
+### Unified deployment matrix
+
+Choose one hostname column. Use the same ports on separate hosts or update the Service URL to match each binding. Only add routes for installed services.
+
+| Service | Staging hostname | Production hostname | Service URL on this host | Check or condition |
+| --- | --- | --- | --- | --- |
+| [Engine](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md) | `api-staging.orbyn.dev` | `api.orbyn.dev` | `http://127.0.0.1:18080` | `/health` |
+| [Account](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) | `account-staging.orbyn.dev` | `account.orbyn.dev` | `http://127.0.0.1:18083` | `/healthz` after cutover |
+| [Planner](https://github.com/orbyn-dev/orbyn-planner/blob/main/docs/deployment.md) | `planner-staging.orbyn.dev` | `planner.orbyn.dev` | `http://127.0.0.1:18081` | `/healthz` |
+| [Notes](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/deployment.md) | `notes-staging.orbyn.dev` | `notes.orbyn.dev` | `http://127.0.0.1:18085` | `/healthz`, stable origin for local data |
+| [Compute](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md) | `compute-staging.orbyn.dev` | `compute.orbyn.dev` | `http://127.0.0.1:19090` | `/ready`, WebSockets |
+| [Docs](#deploying-docorbyndev) | `doc-staging.orbyn.dev` (example) | `doc.orbyn.dev` | `http://127.0.0.1:18084` | nginx only, `/healthz` |
+| [Home site](https://github.com/orbyn-dev/orbyn.dev/blob/main/compose.yaml) | `staging.orbyn.dev` (example) | `orbyn.dev` | `http://127.0.0.1:8080` | nginx only, `/healthz`. Leave subdomain blank for apex. |
+| [Engineering](https://github.com/orbyn-dev/orbyn-engineering/blob/main/docs/deployment.md) | `engineer-staging.orbyn.dev` | `engineer.orbyn.dev` | `http://127.0.0.1:3000` (example) | Optional native process, restrict access |
+| Key service public API | `log-staging.orbyn.dev` (smoke lab only) | `log.orbyn.dev` (separate production service) | `http://127.0.0.1:18480` (lab only) | Skip by default. Never route production to the lab. |
+| [Recap](https://github.com/orbyn-dev/orbyn-recap/blob/main/docs/deployment.md) | Vercel preview | `githubrecap.orbyn.dev` | No tunnel | Vercel Functions, `/api/health` |
+| [Designs](https://github.com/orbyn-dev/orbyn-designs) | No standard staging route | `designs.orbyn.dev` (planned) | No bundled server | Restrict catalogs to Orbyn product engineers and contributors |
+
+### Container counts and alternatives
+
+**8 running containers** cover Engine (Postgres, server, mail worker), Compute (Postgres, Hub), Account, Planner and Notes. The two migration jobs run and exit. Add nginx Docs for **9** and nginx home for **10**. Workers Static Assets needs no local container or tunnel route for those sites. The optional Engine `smoke` lab adds **4** running containers (key service, database and two witnesses) and **2** transient jobs (setup and migration). It uses test key infrastructure.
+
+To compare Docker Desktop with this count, run `docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'` on the server. Use `docker ps -a` to include stopped jobs. An exited migration with status 0 is expected. Compute Hub also serves the dashboard and WebSockets. Gmail uses outbound SMTP on 587. Neither needs an extra container.
+
+The host connector adds no container. If you instead use a Compose tunnel profile, count one extra container per enabled connector. On the matching Docker network, use HTTP with the container address. The origins are `server:8080`, `compute-hub:8080`, `account:8080`, `planner:8080`, `notes:8080` and `web:8080` for the home site. Container loopback points to the connector itself. Standalone Planner has no bundled connector. Each replica of a tunnel must reach every origin on it. Never give unrelated, isolated stacks the same tunnel token.
 
 ## Security baseline
 
-- **Loopback and internal Docker networks only:** All self-hosted services must bind to `127.0.0.1` loopback ports or internal Docker bridge networks.
-- **Never expose internal listeners:** Never publish Postgres (`:5432`) or `orbyn-engine`'s private internal listener (`ORBYN_INTERNAL_ADDR`, `:8081`) to a public interface or route them through `cloudflared`.
-- **Immutable auth setup secret:** Generate `ORBYN_AUTH_SETUP` once with `server auth-setup` per environment and never rotate it after user sign-ups, or existing OPAQUE password verifiers stop working.
-- **Origin allowlists:** Keep `ORBYN_ALLOWED_ORIGINS`, `ORBYN_KS_ALLOWED_ORIGINS`, and `COMPUTE_ALLOWED_ORIGINS` strictly scoped to the deployed HTTPS origins of that environment.
+- Publish only loopback host ports. Keep Postgres (5432), Engine session checks (8081), key-service mutual TLS (8443) and witness endpoints off the tunnel. Never expose the Docker socket.
+- Generate `ORBYN_AUTH_SETUP` once per environment and back it up securely. Replacing it breaks existing password verifiers. Set exact HTTPS origins for each service and trust forwarded client IPs only from your proxy.
+- Use separate production Compose projects, volumes, private networks, image pins and mail credentials. Review [Engine production requirements](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md). Staging defaults include development mail handling and invite gating. Never use logged codes for real accounts.
 
 ## End-to-end server setup order
 
-Start with [Engine setup](engine.md). The Engine deployment script uses Docker Compose v2, Bash and Python 3.9 or newer for mail configuration validation. Run `./scripts/deploy-staging.sh --check` in Engine before replacing containers. Keep rendered Compose settings private.
+1. Follow [Engine setup](engine.md). Prepare private `.env.staging` files from each project's example. In Engine, set `ORBYN_INTERNAL_ADDR=0.0.0.0:8081` inside the container and a private `ORBYN_INTERNAL_TOKEN`. Configure [SMTP](#gmail-smtp). With Compose v2, Bash and Python 3.9+, run `./scripts/deploy-staging.sh --check`, review the planned changes, then `./scripts/deploy-staging.sh`. Leave Engine's legacy `--planner` off. It would claim standalone Planner's port 18081.
+2. In Compute, set `ENGINE_INTERNAL_NETWORK=orbyn-engine-staging_internal`, `ORBYN_ENGINE_INTERNAL_URL=http://server:8081` and the matching `ORBYN_ENGINE_INTERNAL_TOKEN`. Only the Hub needs this private Engine network. Use the [Compute guide](compute.md) for workers.
+3. In Account, Planner and Notes set `VITE_ENGINE_URL` to the public API origin before building. Set Planner's `VITE_ACCOUNT_URL` to the account origin. Update Engine's `ORBYN_ACCOUNT_URL`, `ORBYN_ALLOWED_ORIGINS` and applicable key-service origins. If Account still points at Planner, follow the [Account cutover](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) and preserve outstanding seven-day deletion and 24-hour unused-account links.
+4. From each of the Compute, Account, Planner and Notes repository roots, run the following after checking the environment file. Confirm migrations exit successfully and the long-running services stay healthy.
 
-Deploy services in dependency order so backend listeners, internal networks and public URLs exist before downstream clients use them.
+```sh
+docker compose --env-file .env.staging -f compose.staging.yaml config --quiet
+docker compose --env-file .env.staging -f compose.staging.yaml up -d --build
+docker compose --env-file .env.staging -f compose.staging.yaml ps -a
+```
 
-1. **Postgres + `orbyn-engine`** (`api.orbyn.dev`, `log.orbyn.dev`; staging `api-staging.orbyn.dev`, `log-staging.orbyn.dev`) — Deploy first because downstream apps depend on the shared OPAQUE auth, key service, transparency log, and encrypted sync backend. Run schema migrations, create the internal Docker network `orbyn-engine-staging_internal`, and generate `ORBYN_AUTH_SETUP` once via `server auth-setup` (never rotate after sign-ups).
-2. **`orbyn-account`** (`account.orbyn.dev`; staging `account-staging.orbyn.dev`) — Deploy after `orbyn-engine` is healthy to serve the dedicated OPAQUE, two-factor sign-in, data protection, trusted devices, and account-deletion portal. Cutover from the temporary `orbyn-planner` staging route requires setting `ORBYN_ACCOUNT_URL`, `ORBYN_ALLOWED_ORIGINS`, and `ORBYN_KS_ALLOWED_ORIGINS` on `orbyn-engine` and draining active 7-day account-deletion and 24-hour delete-unused links.
-3. **`orbyn-compute`** (`compute.orbyn.dev`; staging `compute-staging.orbyn.dev`) — Deploy after `orbyn-engine` so `compute-hub` can join the external private Docker network `orbyn-engine-staging_internal` and verify sessions via `ORBYN_ENGINE_INTERNAL_URL=http://server:8081` with `ORBYN_ENGINE_INTERNAL_TOKEN`. Enable WebSockets in Cloudflare for `/v1/nodes/ws` and `/v1/nodes/{id}/shell`.
-4. **`orbyn-planner`** (`planner.orbyn.dev`; staging `planner-staging.orbyn.dev`) — Deploy after `orbyn-engine` and `orbyn-account` endpoints are known so build-time `VITE_ENGINE_URL` and `VITE_ACCOUNT_URL` point to the right environment. Ships as a static React 19 + `orbyn-wasm` container (`web/Dockerfile`, `nginxinc/nginx-unprivileged:1.28-alpine`) with `web/scripts/headers.mjs` CSP, HSTS, and COOP headers.
-5. **`orbyn-engineering`** (`engineer.orbyn.dev`; staging `engineer-staging.orbyn.dev`) — Desktop (Tauri 2) and web workbench (`orbynd` + `web/dist`) with no `Dockerfile` tracked in-repo; in remote mode behind external TLS/Cloudflare, `orbynd` runs with `--remote --tls-terminated --allowed-host engineer.orbyn.dev` (Full strict, WebSockets enabled, Rocket Loader disabled, `X-Forwarded-Proto: https`, Cloudflare Access recommended) and connects to `orbyn-engine` via `orbyn-device-client` (`ORBYN_ENGINE_URL`, loopback-only in debug builds).
-6. **`orbyn-notes`** (`notes.orbyn.dev`) — Hardened static HTTPS SPA container (`compose.staging.yaml` on loopback `:18085`, `web/dist/` on Node 24, local dev port `5177`) with `VITE_ENGINE_URL` set at build time. Serves `/healthz` and `/version.txt`, sets `.wasm` MIME type `application/wasm`, serves `/sw.js` with `Cache-Control: no-cache`, enforces strict CSP (`script-src 'self' 'wasm-unsafe-eval'`), and requires a stable origin (single-browser encrypted library; no cloud sync yet).
-7. **`orbyn-recap`** (`githubrecap.orbyn.dev`) — Standalone Vercel deployment (`vercel.json`, `cd web && npm ci && npm run build`, `web/dist`, Node `24.x` functions, `GITHUB_TOKEN`). Has no database and no `orbyn-engine` dependency.
-8. **`orbyn-doc`** (`doc.orbyn.dev`) — Zero-dependency Node `>= 22` static docs site (`wrangler.jsonc` Cloudflare Workers static assets or `Dockerfile` unprivileged nginx). See [Deploying `doc.orbyn.dev`](#deploying-docorbyndev).
-9. **`orbyn-designs`** (`designs.orbyn.dev`) — Static HTML frame catalogs (`artifacts/`), **for engineers and contributors working on Orbyn products only — not for third-party or unrelated products**.
-10. **`orbyn.dev`** (`orbyn.dev`) — Root product-line marketing and overview site built with a zero-dependency Node `22` static generator (`scripts/build-site.mjs`) and deployed on Cloudflare Workers or nginx Docker.
+For the optional home site, use `docker compose up -d --build web` in `orbyn.dev`. Set `WEB_PORT` if development Engine already occupies 8080. For [Docs](#deploying-docorbyndev), choose one hosting method.
 
-> **Orbyn products only:** `orbyn-designs` and `designs.orbyn.dev` are maintained for engineers and contributors working on Orbyn products only — not for third-party or unrelated products.
+For optional native Engineering, build the UI and run `orbynd serve --ui-dir web/dist --port 3000 --allowed-host engineer-staging.orbyn.dev` from its repository root. This keeps the listener on loopback and uses per-launch bearer authentication. Keep startup output private. Without `--port`, the daemon chooses an ephemeral port. The separate browser session mode uses `--remote --tls-terminated` and binds all interfaces. Only use it behind an isolated, trusted proxy with access controls.
 
 ## Gmail SMTP
 
@@ -62,21 +104,6 @@ Recreate the server and worker using the [Engine deployment runbook](https://git
 
 When migrating from Maddy, retire old relay settings and duplicate host, port, security and login variables after confirming delivery. Inbound routing is separate. To roll back, restore the previous working TLS URL and sender. Never enable code logging in production.
 
-## Unified deployment matrix
-
-| Service / Domain | Runtime & Config | Host Loopback → Container Port | Cloudflare / Edge Target | Health Check | Repo Deploy Doc |
-| --- | --- | --- | --- | --- | --- |
-| `orbyn-engine` (`api.orbyn.dev`, `log.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `./scripts/deploy-staging.sh`) | `127.0.0.1:${SERVER_PORT:-18080}:8080`, `127.0.0.1:${KS_PUBLIC_PORT:-18480}:8480` (`--smoke`); Postgres + `:8081` internal only | Tunnel `http://server:8080` & `http://keyservice:8480` | `GET /health` (`200`), `GET /v1/keys`, `GET /v1/log/head`, `POST http://server:8081/internal/v1/sessions/check` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md) ([`docs/staging.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md), [`docs/local.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/local.md)) |
-| `orbyn-account` (`account.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `Dockerfile` `nginxinc/nginx-unprivileged:1.28-alpine`) | `127.0.0.1:${ACCOUNT_PORT:-18083}:8080` | Tunnel `http://account:8080` (or `http://127.0.0.1:18083`) / Workers Static Assets (`dist/`) | `GET /healthz` (`200 ok`), `GET /version.txt` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) |
-| `orbyn-compute` (`compute.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, Postgres 17 + `migrate` + `compute-hub`, `Dockerfile`) | `127.0.0.1:${HUB_PORT:-19090}:8080` (base `compose.yaml`: `19090`) | Tunnel `http://compute-hub:8080` (WebSockets enabled) | `GET /ready` (Docker readiness), `GET /health` (liveness/version JSON) | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md) |
-| `orbyn-planner` (`planner.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `web/Dockerfile` `nginxinc/nginx-unprivileged:1.28-alpine`) | `127.0.0.1:${PLANNER_PORT:-18081}:8080` | Tunnel `http://127.0.0.1:18081` (or `http://planner:8080`) / Workers Static Assets | `GET /healthz` (`200 ok`), `GET /version.txt` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-planner/blob/main/docs/deployment.md) |
-| `orbyn-engineering` (`engineer.orbyn.dev`) | `orbynd` + `web/dist` / Tauri 2 desktop app (no `Dockerfile` in-repo; `--remote --tls-terminated --allowed-host engineer.orbyn.dev`) | `orbynd serve` defaults to `127.0.0.1:0` (or `--port <PORT>`); Vite dev `5273` | External TLS/Cloudflare (Full strict, WebSockets on, Rocket Loader off, `X-Forwarded-Proto: https`, Cloudflare Access recommended) | No unauthenticated `/health`; `GET /` (`200 OK` with `--ui-dir`); authenticated (`Bearer` / `orbyn_session` cookie) `GET /api/info`, `GET /api/health/dependencies`, `orbyn status --json` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-engineering/blob/main/docs/deployment.md) ([`docs/setup.md`](https://github.com/orbyn-dev/orbyn-engineering/blob/main/docs/setup.md)) |
-| `orbyn-notes` (`notes.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, hardened nginx + `web/dist/`, Node 24, `VITE_ENGINE_URL` at build time) | `127.0.0.1:18085:8080` (local dev `5177`) | Tunnel `http://127.0.0.1:18085` / static HTTPS edge with `application/wasm` & strict CSP | `GET /healthz` (`200 ok`), `GET /version.txt`, `GET /` (`200`), `GET /sw.js` (`200`, `Cache-Control: no-cache`), `.wasm` as `application/wasm` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/deployment.md) ([`docs/beta-staging.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/beta-staging.md)) |
-| `orbyn-recap` (`githubrecap.orbyn.dev`) | Vercel Functions (`vercel.json`, Node `24.x`, `web/dist`) | Managed by Vercel (local dev `PORT` default `8787`) | Vercel custom domain `githubrecap.orbyn.dev` | `GET /api/health` (`200`, `{"ok":true,"github":<bool>,"year":<UTC year>}`), `GET /robots.txt`, `GET /sitemap.xml` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-recap/blob/main/docs/deployment.md) |
-| `orbyn-doc` (`doc.orbyn.dev`) | Cloudflare Workers static assets (`wrangler.jsonc`) or `Dockerfile` (`nginxinc/nginx-unprivileged:alpine`) | `127.0.0.1:${DOC_PORT:-18084}:8080` (container `:8080`) | Workers static assets or Tunnel `http://127.0.0.1:18084` | `GET /healthz` (`200 ok`, nginx), `GET /` (`200`) | [this guide](#deploying-docorbyndev) |
-| `orbyn-designs` (`designs.orbyn.dev`) | Static HTML catalogs (`artifacts/`, Orbyn products only) | Static assets (no runtime container port) | Static edge/origin | `GET /` (`200`) | [`README.md`](https://github.com/orbyn-dev/orbyn-designs/blob/main/README.md) |
-| `orbyn.dev` (`orbyn.dev`) | Zero-dependency Node `22` static generator (`scripts/build-site.mjs`), Cloudflare Workers / nginx Docker | Static assets / nginx `:8080` | Live at [`https://orbyn.dev`](https://orbyn.dev) | `GET /` (`200`) | [`orbyn-dev/orbyn.dev`](https://github.com/orbyn-dev/orbyn.dev) |
-
 ## Environment variable matrix
 
 | Service | Variable | Scope | Purpose |
@@ -92,11 +119,11 @@ When migrating from Maddy, retire old relay settings and duplicate host, port, s
 | `orbyn-engine` | `ORBYN_MAIL` | Runtime | Empty for SMTP. Local and staging Compose default to `log-codes` when omitted |
 | `orbyn-engine` | `ORBYN_SMTP_URL` | Runtime | Worker-only TLS connection URL for verification and deletion emails |
 | `orbyn-engine` | `ORBYN_MAIL_FROM` | Runtime | Worker-only sender mailbox approved by the relay |
-| `orbyn-engine` | `CLOUDFLARE_TUNNEL_TOKEN` | Runtime | Cloudflare Tunnel token for `cloudflared` ingress |
+| `orbyn-engine` | `CLOUDFLARE_TUNNEL_TOKEN` | Runtime | Leave empty for the host connector. Used only for a Compose tunnel. |
 | `orbyn-account` | `VITE_ENGINE_URL` | Build-time | Public `orbyn-engine` URL compiled into the web bundle |
 | `orbyn-account` | `VITE_ORBYN_SITE_URL` | Build-time | Root `orbyn.dev` URL linked from account navigation |
 | `orbyn-account` | `VITE_ORBYN_APPS_AVAILABLE` | Build-time | Feature flag list controlling which Orbyn apps appear available |
-| `orbyn-account` | `GIT_SHA` | Build-time | Commit hash written to `/version.txt` |
+| `orbyn-account` | `ACCOUNT_GIT_SHA` | Compose build | Supplies `GIT_SHA` for `/version.txt` |
 | `orbyn-account` | `ACCOUNT_PORT` | Runtime (host) | Host loopback port mapped to container `:8080` (default `18083`) |
 | `orbyn-compute` | `HUB_PORT` | Runtime (host) | Host loopback port mapped to `compute-hub` `:8080` (default `19090`) |
 | `orbyn-compute` | `COMPUTE_BIND` | Runtime | Listener address inside `compute-hub` |
@@ -109,7 +136,7 @@ When migrating from Maddy, retire old relay settings and duplicate host, port, s
 | `orbyn-compute` | `COMPUTE_WEB_DIST_DIR` | Runtime | Directory containing built `compute-hub` web dashboard assets |
 | `orbyn-planner` | `VITE_ENGINE_URL` | Build-time | Public `orbyn-engine` URL compiled into `web/dist` |
 | `orbyn-planner` | `VITE_ACCOUNT_URL` | Build-time | Public `orbyn-account` URL compiled into `web/dist` |
-| `orbyn-planner` | `GIT_SHA` | Build-time | Commit hash written to `/version.txt` |
+| `orbyn-planner` | `PLANNER_GIT_SHA` | Compose build | Supplies `GIT_SHA` for `/version.txt` |
 | `orbyn-planner` | `PLANNER_PORT` | Runtime (host) | Host loopback port mapped to container `:8080` (default `18081`) |
 | `orbyn-engineering` | `ORBYN_DATA_DIR` | Runtime | Data directory for `orbynd` local state and SQLite storage |
 | `orbyn-engineering` | `ORBYN_ENGINE_URL` | Runtime | Engine base URL (`engine-client` feature; loopback-only in debug builds) |
@@ -151,21 +178,24 @@ curl -fsS http://127.0.0.1:18084/healthz
 
 ## Operations & verification checklist
 
-Run these checks before and after every rollout:
-
-1. **Back up Postgres before schema upgrades:** Take a `pg_dump` snapshot of both `orbyn-engine` and `orbyn-compute` Postgres databases before applying migrations.
-2. **Run database migrations before starting new app containers:**
-   - `orbyn-engine`: run `orbyn migrate` via `docker compose -f compose.staging.yaml run --rm migrate` (or `./scripts/deploy-staging.sh`).
-   - `orbyn-compute`: let the `migrate` init container complete against `COMPUTE_DATABASE_URL` before `compute-hub` serves traffic.
-3. **Run health-check smoke tests on loopback or through the edge:** Verify `orbyn-engine` (`/health`, `/v1/keys`, `/v1/log/head`, `POST http://server:8081/internal/v1/sessions/check`), `orbyn-compute` (`/ready`, `/health`), and `/healthz` + `/version.txt` on `orbyn-account`, `orbyn-planner`, and `orbyn-notes` (loopback smoke commands below).
-4. **Verify CORS origins and account cutover state:** Confirm `ORBYN_ALLOWED_ORIGINS`, `ORBYN_KS_ALLOWED_ORIGINS`, and `COMPUTE_ALLOWED_ORIGINS` match every deployed HTTPS origin, and confirm 7-day deletion and 24-hour delete-unused links have drained before retiring the temporary `orbyn-planner` staging account route.
+Back up both databases and associated volumes before migrations. Inspect `docker compose ps -a` with each project's Compose file and environment. Run these checks on the host, then repeat over public HTTPS using the matching hostname and path.
 
 ```sh
 curl -fsS http://127.0.0.1:18080/health
-curl -fsS http://127.0.0.1:18083/healthz
 curl -fsS http://127.0.0.1:19090/ready
-curl -fsS http://127.0.0.1:19090/health
+curl -fsS http://127.0.0.1:18083/healthz
 curl -fsS http://127.0.0.1:18081/healthz
-curl -fsS http://127.0.0.1:18084/healthz
 curl -fsS http://127.0.0.1:18085/healthz
+curl -fsS https://api-staging.orbyn.dev/health
+curl -fsS https://compute-staging.orbyn.dev/ready
 ```
+
+Check `/version.txt` on Account, Planner and Notes. Sign in with an approved test account, run `orbyn-compute nodes` and verify a worker can finish a small job. Hub readiness checks Postgres. Only an authenticated request exercises private session validation.
+
+| Symptom | Check |
+| --- | --- |
+| Tunnel offline | Check the host service, environment-specific token and outbound 7844. |
+| Healthy tunnel, HTTP 502 | Test the exact origin from the connector host. Check port, HTTP scheme and service health. |
+| Wrong app or 404 | Check DNS ownership, hostname and blank path. Check whether a Workers route or old Planner mapping still owns the name. |
+| Sign-in or session fails | Check build-time origins, CORS, private network membership and matching internal secrets. Keep 8081 private. |
+| Worker disconnects | Check WebSocket upgrades on `/v1/nodes/ws`, proxy timeouts and any Access challenges. |

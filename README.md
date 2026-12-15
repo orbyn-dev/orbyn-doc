@@ -11,7 +11,7 @@ Public documentation hub for the Orbyn product line. Status across the suite is 
 | [Orbyn Engineering](docs/engineering.md) | Workspace crate map, supported engines and background capabilities, Crew/Session Plan workflows, and CI/dev speed tooling |
 | [Orbyn Compute](docs/compute.md) | Polyglot sharding, LRU persistent warm-cache volumes (`CacheMountPolicy`), 10 built-in presets, and MCP tools |
 | [Local setup](docs/local-setup.md) | Running `orbyn-engine` locally and wiring each app against it |
-| [Deployment](docs/deployment.md) | End-to-end setup order, deployment matrix, environment variables, and `doc.orbyn.dev` hosting |
+| [Deployment](docs/deployment.md) | Cloudflare Tunnel routes, Docker container counts, setup order and environment variables |
 | [Design and skills workflow](docs/design-workflow.md) | Working with `orbyn-designs` frame catalogs and `orbyn-fullstack-skills` |
 | [Repositories](docs/repos.md) | Full product-line repository directory, stacks, licenses, and entry points |
 | [Contributing](CONTRIBUTING.md) | Verification rules and link checks for documentation changes |
@@ -22,6 +22,7 @@ Public documentation hub for the Orbyn product line. Status across the suite is 
 | --- | --- |
 | Install Compute and submit work | [Client and worker installation](docs/compute.md#install-compute) |
 | Run both backends on a development machine | [Local Engine and Hub](docs/local-setup.md) |
+| Connect Cloudflare to Docker | [Hostnames, ports and container counts](docs/deployment.md#cloudflare-tunnel-setup) |
 | Operate the server | [Deployment order](docs/deployment.md#end-to-end-server-setup-order) |
 | Send verification email through Google Workspace | [Gmail SMTP](docs/deployment.md#gmail-smtp) |
 

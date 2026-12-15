@@ -167,19 +167,21 @@ test('node scripts/check-docs.mjs exits 0 cleanly', () => {
 });
 
 test('Mermaid renders offline with readable source and no executable diagram markup', () => {
-  for (const [route, label] of [
+  for (const [route, ...labels] of [
     ['', 'Compute Hub'],
     ['architecture/', 'Engine API'],
     ['engine/', 'Engine mail worker'],
     ['compute/', 'Validate session privately'],
-    ['deployment/', 'Require STARTTLS on port 587'],
+    ['deployment/', 'Outbound tunnel', 'Require STARTTLS on port 587'],
   ]) {
     const html = fs.readFileSync(path.join(DIST, route, 'index.html'), 'utf8');
-    const image = html.match(/<img alt="[^"]+" src="data:image\/svg\+xml;base64,([^"]+)"/);
-    assert.ok(image, route);
-    const svg = Buffer.from(image[1], 'base64').toString('utf8');
-    assert.ok(svg.startsWith('<svg') && svg.includes(label), route);
-    assert.doesNotMatch(svg, /@import|<script|fonts\.googleapis/i);
+    const images = [...html.matchAll(/<img alt="[^"]+" src="data:image\/svg\+xml;base64,([^"]+)"/g)];
+    assert.equal(images.length, labels.length, route);
+    for (const [index, image] of images.entries()) {
+      const svg = Buffer.from(image[1], 'base64').toString('utf8');
+      assert.ok(svg.startsWith('<svg') && svg.includes(labels[index]), route + labels[index]);
+      assert.doesNotMatch(svg, /@import|<script|fonts\.googleapis/i);
+    }
     assert.match(html, /<summary>Mermaid source<\/summary>/);
     assert.match(html, /class="language-mermaid"/);
   }
