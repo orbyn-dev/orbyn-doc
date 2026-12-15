@@ -38,10 +38,49 @@ Setup builds from source and writes the sign-in secret to the ignored `.env.loca
 1. Confirm the API and worker stay up. A healthy HTTP endpoint alone cannot confirm email delivery.
 2. Run `./scripts/local.sh invite-code` and use the invite for one test signup through an app pointed at the local API.
 3. In the default local mode run `./scripts/local.sh latest-code test@example.com` with the address used at signup. Enter the result in the same app to verify the account.
-4. For a second device, compare the six-digit approval code on both screens. The email verification code and device approval code serve different purposes.
+4. Sign in from a second browser profile. Complete any required second factor. Current Engine enrolls a new device after password verification and device proof. If still pending, follow [the confirmation steps](compute.md#approve-a-new-computer).
 5. Run `./scripts/local.sh down` to stop the stack and keep its data. Use `./scripts/local.sh up` to start again.
 
 For a complete test using the Compute CLI, [connect the local Hub](local-setup.md#4-orbyn-compute) before signup. That guide includes an authenticated job listing to check the private connection.
+
+## Device status and recovery
+
+Check both app and Engine revisions. The same email on staging and production belongs to separate accounts. Confirm the environment and browser profile before requesting another email.
+
+```mermaid
+flowchart TD
+  A[Finish sign-in and required MFA] --> B[Read current device]
+  B -->|Pending| C[Use supported email or peer confirmation]
+  C --> B
+  B -->|Enrolled| D[Allow actions within granted scope]
+  B -->|Interrupted| E[Preserve work and retry]
+  E --> B
+  B -->|Revoked| F[Stop protected requests and sign in again]
+  D -->|Encrypted data locked| G[Compare six digits and verify peer signatures]
+  G --> H[Check keys and open a record in the requested zone]
+```
+
+Match the authenticated `GET /v1/devices/current` response to the active session and device before using `device.state`. After a timeout or a missing approval, read again before retrying the write. Ignore replies from a previous session.
+
+Engines with [versioned device support](https://github.com/orbyn-dev/orbyn-engine/blob/main/crates/orbyn-contracts/src/devices.rs) include an optional `capabilities` object. Version 1 describes available actions. These fields grant no access.
+
+| Field | Meaning |
+| --- | --- |
+| `email_code` | `approve` can enroll a pending device. `status_only` returns information. `unavailable` disables the option. |
+| `email_link` | A review link can open the device in Account. Opening it never approves anything. |
+| `signed_pairing` | The device can take part in signed comparison, including after enrollment. |
+
+For missing, malformed or unknown versions, use the authenticated device state and keep unsupported actions locked. Older clients may need an update to pair enrolled devices. Never paste credentials, codes or raw responses into a support request.
+
+| Symptom | What to do on clients with updated device checks |
+| --- | --- |
+| Account cannot confirm a saved session | Restore connectivity and choose **Retry**. The portal waits for verification. |
+| Planner opens offline | A transport failure can leave local work available. Reconnect before relying on sync. Denied or malformed responses block startup. |
+| Notes still asks for approval after sign-in | A browser needs a verified local grant. Resume comparison with a trusted peer. Keep the original profile and local edits. |
+| Engineering is waiting after approval elsewhere | Reopen the local account view to refresh. Scheduled deletion pauses access. Missing keys can leave encrypted settings unavailable. |
+| Compute shows account access but no data or workers | Check [peer pairing and worker policy](compute.md#connect-and-verify) separately. The dashboard grant is read-only. |
+
+If the last key holder is lost, preserve device profiles and encrypted backups. Use only a recovery method already configured for the affected data. Email cannot reconstruct keys. Never clear storage or reset an identity to dismiss a prompt.
 
 ## Move to a hosted environment
 

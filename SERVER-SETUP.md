@@ -232,6 +232,6 @@ Follow [Cloudflare Tunnel setup](docs/deployment.md#cloudflare-tunnel-setup) and
 
 Sign-up is invite-only. If explicitly authorized to issue a test invite, run the [Engine invite procedure](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md) privately. Keep the invite in an approved secret store.
 
-Run the [public checks](docs/deployment.md#operations-verification-checklist) using only this PC’s hostnames. With an approved test account, verify email receipt, device approval and an authenticated Hub request. A real job also requires a separately enrolled [Compute worker](docs/compute.md). Do not send invitations or test mail without authorization.
+Run the [public checks](docs/deployment.md#operations-verification-checklist) using only this PC’s hostnames. With an approved test account, verify email receipt, [device enrollment and revocation](docs/deployment.md#device-confirmation-rollout) and an authenticated Hub request. A real job also requires a separately enrolled [Compute worker](docs/compute.md). Do not send invitations or test mail without authorization.
 
 Report deployed revisions, running services, migration results, loopback and public checks, backup status and remaining blockers. Exclude private values, installer commands containing tokens, invitation codes and raw logs. On a future update, back up databases and volumes first, review each revision and repeat only affected deployment blocks. A rollback across incompatible migrations requires matching database and storage backups.

@@ -73,9 +73,14 @@ If the check fails, verify the Engine environment and device approval. Older dev
 
 ## Approve a new computer
 
-In Compute Desktop or Orbyn Account, a pending device can request email help after sign-in. Open the link in your trusted signup browser, check the highlighted device under **Devices** and choose **Approve**. Compare the six digits on both screens and confirm only if they match.
+Check **Settings → Account** in Compute Desktop or run `orbyn-compute devices status`. If already trusted, skip email confirmation. To connect encrypted data, follow [the pairing steps](#connect-and-verify).
 
-Without that browser, use another trusted device or request an eight-digit email code. Enter it on the requesting device within ten minutes to see the account email and trusted-device count. Encrypted data stays locked until a trusted device approves. Both email options share a one-minute cooldown and three sends per account per hour.
+If still **pending**, use an option available in Desktop or Account.
+
+- **Email an 8-digit code** sends a code to the account address. Enter the newest code on the requesting device within ten minutes. Current Engine can approve a pending device. Older servers may only return account information. Choose **Check again** in Desktop after an interruption. If still pending, use a trusted peer.
+- **Email approval link** opens **Devices** in Account. Use a trusted browser profile in the same environment. Check the highlighted device before choosing **Approve**. Opening the link alone changes nothing.
+
+Both options share a one-minute cooldown and three sends per account per hour. A new request invalidates the previous code for that session. Neither option supplies encryption keys or replaces sign-in MFA.
 
 Operators should apply Engine migration `0023_device_approval_email.sql`, update the API and worker together, and check `ORBYN_ACCOUNT_URL` and [Gmail settings](deployment.md#gmail-smtp) before updating clients.
 
@@ -88,7 +93,9 @@ orbyn-compute login --engine "$ENGINE_URL" --hub "$HUB_URL" --email "$EMAIL"
 orbyn-compute devices status
 ```
 
-For a new device, run `orbyn-compute devices status --wait`. On the trusted device run `orbyn-compute devices list` followed by `orbyn-compute devices approve DEVICE_ID`. Compare the six digits and confirm only a match on both devices.
+In Desktop, choose **Connect encrypted data** beside the enrolled peer or **Approve** for a pending peer. With the CLI, run `orbyn-compute devices list` on the trusted machine, check the name and ID, then run `orbyn-compute devices approve DEVICE_ID`. Run `orbyn-compute devices status --wait` on the receiving device. Compare all six digits. If they match, confirm on the trusted device first and then the receiving device. Otherwise cancel. A signature alone cannot prove that an encrypted object can be opened.
+
+Only share a machine with its owner's permission. For a submitter, keep the `client` role. When using `orbyn-compute pair`, pass `--role client` explicitly because pairing without an existing policy can default to `both`.
 
 On the worker, stop the daemon or quit Desktop. Check any existing limits with `orbyn-compute node limits show` before replacing them. Choosing `both` enables sharing when the daemon starts. The example permits two cores and 4 GiB of RAM. The default storage allowance is 20 GiB with 15 GiB reserved free. Adjust these limits to fit the machine.
 
