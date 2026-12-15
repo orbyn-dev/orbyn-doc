@@ -65,6 +65,8 @@ For the steps to take on a real machine, see [device recovery](engine.md#device-
 
 ## Compute performance baseline
 
+The [final GitHub-hosted Mac job on Compute #58](https://github.com/orbyn-dev/orbyn-compute/actions/runs/49505572606/job/152406736166) waited 10 minutes 26 seconds for a runner and ran for 5 minutes 56 seconds. In this one sample, waiting accounted for 64% of the elapsed time. Track queue time separately from execution. Faster tests alone cannot remove that wait.
+
 The local replay ran 250 synthetic batches against PostgreSQL with simulated workers. Across ten cold batches of 50 identical requests, ten executions served 500 requests. The other 490 joined shared work. For that burst size, 95% of cold batches finished within 849 ms, compared with 436 ms for warm batches. Repeating the replay on the combined build produced the same execution counts, with 672 ms cold and 219 ms warm at the 95th percentile. Machine load differed between runs. These figures measure coordination and reuse on a synthetic workload. They cannot predict the time saved on a real build.
 
 The [local Rust trial in Compute #56](https://github.com/orbyn-dev/orbyn-compute/pull/56) ran 65 real Rust tests in 800 batches, for 52,000 test executions. All batches matched the reference run. The trial simulated 1, 5, 10, 20 and 50 readers and compared 1, 2, 4 and 8 shards. With 50 readers, two shards finished 95% of cold batches within 6.09 ms. Eight took 14.09 ms. Process startup can outweigh the benefit of splitting small tests. A separate fixture caught a broken caller when two passing edits were combined. These results establish no production savings.
