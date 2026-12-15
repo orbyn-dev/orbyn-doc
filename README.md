@@ -12,7 +12,7 @@ cd orbyn-doc
 cat SERVER-SETUP.md
 ```
 
-For an existing checkout, review local changes and use `git pull --ff-only` on a clean `main`. Tell the agent which environment, hostnames and services to use. Provide credentials through the server’s secret store.
+For an existing checkout, review local changes and use `git pull --ff-only` on a clean `main`. The agent must ask **“Is this PC staging or production?”** in chat before setup. Each environment has its own PC. The agent asks for missing settings and fills the environment files. Provide passwords through a hidden prompt or the server’s secret store.
 
 ## Documentation map
 

@@ -1,17 +1,34 @@
-# Set up an Orbyn staging server
+# Set up an Orbyn server
 
-Use this runbook on a **fresh, dedicated Linux staging host**. It starts Engine, Compute, Account, Planner and Notes behind one host-installed Cloudflare Tunnel. Docs and the home site are optional. No worker machine, desktop app or CI runner belongs on this server.
+**Ask in chat before making changes** — “This PC is `<hostname>`. Is it the staging server or the production server?” Wait for the user to choose. There is no default. These are two different physical machines. Never use one PC for both, copy an environment between them or select a target based on a filename.
 
-Confirm the approved repositories, staging hostnames, DNS zone, SMTP account and backup destination. The commands assume the Orbyn staging names in the [routing table](docs/deployment.md#unified-deployment-matrix). If hosting another domain, change all origins, build inputs and checks together. For production, use a separate host, network, databases, secrets and reviewed production configuration. Never point production DNS at this stack.
+The server runs Engine, Compute Hub, Account, Planner and Notes behind one host-installed Cloudflare Tunnel. Docs and the home site are optional. Compute workers, desktop apps and CI runners run separately.
 
-## Select the environment first
+## Confirm this PC
 
-The commands below use staging values. For a production request, prepare a separate deployment plan using [Engine production requirements](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md) and [Compute production requirements](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md). Apply these changes before running the corresponding phases.
+From the `orbyn-doc` checkout, read the hostname with `hostname`. Confirm the choice in chat every time. If the PC has no Python 3.9+ interpreter, install that prerequisite only after receiving the answer. Use the same deployment account throughout. In an interactive terminal, run:
 
-- Use reviewed revisions and independent storage. Restore the original authentication setup and matching database backups for an existing service. Never run the fresh bootstrap over it.
-- Set `ORBYN_ENV=production`, real SMTP, the approved signup policy, production account URL and exact production origins. Keep the private token and network specific to this environment. Set `ENGINE_INTERNAL_NETWORK` to the network created by that Engine project.
-- Replace every staging hostname in build inputs, runtime configuration, tunnel routes and probes using the [production column](docs/deployment.md#unified-deployment-matrix). Rebuild clients. Check the deployed account URL and CORS before cutover.
-- Use a separate tunnel. Skip the smoke key service. Switch DNS only after backup, local health and rollback checks pass. Report any missing production settings before proceeding.
+```bash
+python3 scripts/setup-server.py --select-only
+```
+
+For a chat agent without a terminal, set `target` to exactly the user's answer and `confirmed_host` to the hostname shown to the user. Keep both shell variables for the remaining steps. Never invent either value.
+
+```bash
+python3 scripts/setup-server.py --select-only --environment "${target:?Ask staging or production}" --confirm-host "${confirmed_host:?Confirm this PC}"
+```
+
+Stop on a mismatch. The selection is stored under `~/.config/orbyn-server/`. Never delete that record to switch an installed PC. A different account or a missing marker is not proof of a fresh machine. Check existing Docker projects, volumes, backups and environment files first.
+
+| Setting | Staging PC | Production PC |
+| --- | --- | --- |
+| Engine mode | `staging` | `production` |
+| Browser API | `https://api-staging.orbyn.dev` | `https://api.orbyn.dev` |
+| Hub | `https://compute-staging.orbyn.dev` | `https://compute.orbyn.dev` |
+| Engine network | `orbyn-engine-staging_internal` | `orbyn-engine-production_internal` |
+| Tunnel | Dedicated staging tunnel | Dedicated production tunnel |
+
+Use the selected [hostname column](docs/deployment.md#unified-deployment-matrix). Both PCs can use the same loopback ports. Production requires reviewed revisions, real mail, tested backups and a rollback plan. Read the [Engine](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md) and [Compute](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md) requirements. Skip the smoke key service. Restore existing accounts with their matching authentication setup and data.
 
 ## 1. Prepare the host
 
@@ -46,6 +63,9 @@ set +x
 set -euo pipefail
 umask 022
 python3 -c 'import sys; assert sys.version_info >= (3, 9)'
+unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+export DOCKER_HOST=unix:///var/run/docker.sock
+test -S /var/run/docker.sock
 docker info >/dev/null
 docker compose version
 docker buildx version
@@ -56,13 +76,16 @@ docs=$(git rev-parse --show-toplevel)
 test -f "$docs/SERVER-SETUP.md"
 cd "$(dirname "$docs")"
 root=$PWD
+server_config="$HOME/.config/orbyn-server"
+target=$(cat "$server_config/environment")
+case "$target" in staging|production) ;; *) exit 1 ;; esac
 ```
 
 Stop if existing projects, volumes, ports or DNS records belong to another deployment. Never reset a checkout, remove volumes or regenerate keys to make a retry work. Keep inbound application ports closed. Allow outbound HTTPS for Git and package registries, SMTP to the approved relay and Cloudflare Tunnel traffic on port 7844.
 
 ## 2. Check out sibling repositories
 
-Use a private parent directory with mode 0700. Keep public build inputs readable inside images. If reusing a checkout, verify nginx configs and static assets are readable by the unprivileged container user. Clone missing repositories once. Existing checkouts must match the expected origin and have no pending edits. Record and review the printed commit IDs before building. Repeating the block keeps existing revisions. Omit `orbyn.dev` if the root site is managed elsewhere.
+Keep all sibling checkouts on the same filesystem under a private parent directory outside Git with mode 0700. Use the local Linux Docker socket at `/var/run/docker.sock`. Keep public build inputs readable inside images. If reusing a checkout, verify nginx configs and static assets are readable by the unprivileged container user. Clone missing repositories once. Existing checkouts must match the expected origin and have no pending edits. Record and review the printed commit IDs before building. Repeating the block keeps existing revisions. Omit `orbyn.dev` if the root site is managed elsewhere.
 
 ```bash
 cd "$root"
@@ -73,54 +96,50 @@ for repo in orbyn-engine orbyn-compute orbyn-account orbyn-planner orbyn-notes o
   test -z "$(git -C "$repo" status --porcelain)"
   printf '%s %s\n' "$repo" "$(git -C "$repo" rev-parse HEAD)"
 done
-stage_compose() {
+server_compose() {
   docker compose --env-file .env.staging -f compose.staging.yaml "$@"
 }
 ```
 
-## 3. Bootstrap private configuration once
+## 3. Fill missing settings from chat
 
-Use this block **only for a new installation**. On retry, skip it if both private files exist. If only one exists, recover the matching configuration from encrypted backup before proceeding. Engine's `ORBYN_AUTH_SETUP` must persist for the entire lifetime of its accounts. Each database has its own password. The internal token is shared only between Engine and Hub.
+Inspect file presence and required key names privately. If configuration is missing, ask the user in chat for only the unresolved inputs. A suitable message is:
 
-The block builds the Engine image, captures its generated OPAQUE setup directly and creates mode-600 files without displaying secrets. It uses the repositories' `.env.staging.example` files as references. No credential belongs in chat, terminal output, a repository commit or a web bundle.
+> Which Gmail address should send account mail? Which optional sites should run here? Are the listed hostnames correct, and do you already have a Cloudflare tunnel for this PC? Which private secret store and backup location should I use?
+
+The agent writes the files. Do not ask the user to hand-edit an env template. The helper uses the Gmail login as sender. For another approved sender, follow [Gmail SMTP](docs/deployment.md#gmail-smtp). If custom domains were requested, stop before deploying and update every matching URL, origin, route and probe together.
+
+| File | Owner and purpose |
+| --- | --- |
+| `orbyn-engine/.env.staging` | Engine mode, identity setup, database, private session token, origins and Gmail |
+| `orbyn-compute/.env.staging` | Separate database, matching session token, network and browser origin |
+| `orbyn-account/.env.staging`, `orbyn-notes/.env.staging` | Public build settings |
+| `~/.config/orbyn-server/planner.env` | Planner API and Account origins, kept outside the checkout |
+
+**Both PCs use the same filenames.** Engine's deploy helper reads `.env.staging` on both. The contents and Compose project names select the environment. No shared root `.env` is needed. Leave Compose tunnel tokens empty for a host connector.
+
+For a fresh install, use the interactive command below to enter Gmail details privately. For a chat agent, use the next block instead. The helper generates independent database credentials and the shared internal token and captures Engine's authentication setup. Never regenerate it for existing accounts.
 
 ```bash
-(
-  cd "$root/orbyn-engine"
-  umask 077
-  test ! -e .env.staging
-  test ! -e ../orbyn-compute/.env.staging
-  docker compose --env-file .env.staging.example -f compose.staging.yaml build migrate
-  auth=$(docker compose --env-file .env.staging.example -f compose.staging.yaml run --rm -T --no-deps server auth-setup)
-  test -n "$auth"
-  internal=$(openssl rand -hex 32)
-  engine_db=$(openssl rand -hex 24)
-  compute_db=$(openssl rand -hex 24)
-  set -C
-  cat > .env.staging <<SETTINGS
-POSTGRES_PASSWORD=$engine_db
-ORBYN_AUTH_SETUP=$auth
-ORBYN_ENV=staging
-ORBYN_SIGNUP=invite
-ORBYN_INTERNAL_ADDR=0.0.0.0:8081
-ORBYN_INTERNAL_TOKEN=$internal
-ORBYN_ACCOUNT_URL=https://account-staging.orbyn.dev
-ORBYN_ALLOWED_ORIGINS=https://account-staging.orbyn.dev,https://planner-staging.orbyn.dev,https://notes-staging.orbyn.dev,https://compute-staging.orbyn.dev,https://engineer-staging.orbyn.dev,tauri://localhost,http://tauri.localhost,https://tauri.localhost
-ORBYN_MAIL=
-CLOUDFLARE_TUNNEL_TOKEN=
-SETTINGS
-  cat > ../orbyn-compute/.env.staging <<SETTINGS
-POSTGRES_PASSWORD=$compute_db
-ORBYN_ENGINE_INTERNAL_TOKEN=$internal
-ORBYN_ENGINE_INTERNAL_URL=http://server:8081
-ENGINE_INTERNAL_NETWORK=orbyn-engine-staging_internal
-COMPUTE_ALLOWED_ORIGINS=https://compute-staging.orbyn.dev
-CLOUDFLARE_TUNNEL_TOKEN=
-SETTINGS
-)
+cd "$docs"
+python3 scripts/setup-server.py
 ```
 
-Use a secret manager or private editor to set `ORBYN_SMTP_URL` and `ORBYN_MAIL_FROM` in Engine's `.env.staging` following [Gmail SMTP](docs/deployment.md#gmail-smtp) or the [Engine mail guide](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/mail.md). Keep `ORBYN_MAIL=` empty for TLS mail. The preflight below fails until mail is configured. Never source an env file or print rendered Compose configuration. Back up both files encrypted before creating accounts.
+For chat setup, have the approved secret store provision the app password at `~/.config/orbyn-server/gmail-app-password` owned by the deployment user with mode `0600`. Keep passwords and tunnel tokens out of chat. Set `gmail_user` from the user's reply. Run from the checkout:
+
+```bash
+cd "$docs"
+python3 scripts/setup-server.py --environment "$target" --confirm-host "$confirmed_host" --gmail-user "${gmail_user:?Ask for the Gmail login}"
+```
+
+On a retry with existing files, omit `--gmail-user`. Keep the environment and hostname confirmation. The helper checks the saved files without requesting a new password.
+
+```bash
+cd "$docs"
+python3 scripts/setup-server.py --environment "$target" --confirm-host "$confirmed_host"
+```
+
+If an existing installation is incomplete, stop the fresh install. Ask for missing operator inputs in chat, preserve an encrypted backup and apply only the missing approved settings privately. Recover lost credentials from the matching backup. Never source these files or print rendered Compose configuration. Back up the completed configuration and the deployment account’s `~/.config/orbyn-server/` directory securely before creating accounts. If the helper detects a previous install, recover its original settings instead of trying to initialize it again.
 
 ## 4. Start Engine, then Compute
 
@@ -130,20 +149,20 @@ Use Compose v2 with `up --wait` support. Run Engine's validation without pulling
 (
   cd "$root/orbyn-engine"
   ./scripts/deploy-staging.sh --no-pull --check
-  stage_compose config --quiet
-  stage_compose build migrate
-  stage_compose up -d --wait postgres
-  stage_compose run --rm -T migrate
-  stage_compose up -d --wait --no-deps server worker
-  stage_compose ps -a
+  server_compose config --quiet
+  server_compose build migrate
+  server_compose up -d --wait postgres
+  server_compose run --rm -T migrate
+  server_compose up -d --wait --no-deps server worker
+  server_compose ps -a
   curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:18080/health
 )
 (
   cd "$root/orbyn-compute"
-  docker network inspect orbyn-engine-staging_internal --format '{{.Internal}}' | grep -qx true
-  stage_compose config --quiet
-  stage_compose up -d --build compute-hub
-  stage_compose ps -a
+  docker network inspect "orbyn-engine-${target}_internal" --format '{{.Internal}}' | grep -qx true
+  server_compose config --quiet
+  server_compose up -d --build compute-hub
+  server_compose ps -a
   curl --retry 12 --retry-connrefused -fsS http://127.0.0.1:19090/ready
 )
 ```
@@ -152,18 +171,18 @@ Compute starts its own Postgres and waits for its migration to exit successfully
 
 ## 5. Build the web apps
 
-Account and Notes have `.env.staging.example`. Planner has no such template. Use an empty env file for all three and pass only public build inputs. This avoids copying credentials into Docker build contexts. Rebuild when an origin changes.
+Use the selected PC’s generated build settings. Only public inputs belong in web bundles. Rebuild when an origin changes.
 
 ```bash
 for app in account planner notes; do
   (
     cd "$root/orbyn-$app"
     sha=$(git rev-parse --short HEAD)
-    export VITE_ENGINE_URL=https://api-staging.orbyn.dev
-    export VITE_ACCOUNT_URL=https://account-staging.orbyn.dev
+    app_env=.env.staging
+    if [[ "$app" = planner ]]; then app_env="$server_config/planner.env"; fi
     export ACCOUNT_GIT_SHA="$sha" PLANNER_GIT_SHA="$sha" NOTES_GIT_SHA="$sha"
-    docker compose --env-file /dev/null -f compose.staging.yaml config --quiet
-    docker compose --env-file /dev/null -f compose.staging.yaml up -d --build --wait "$app"
+    docker compose --env-file "$app_env" -f compose.staging.yaml config --quiet
+    docker compose --env-file "$app_env" -f compose.staging.yaml up -d --build --wait "$app"
   )
 done
 for port in 18083 18081 18085; do
@@ -183,32 +202,32 @@ Skip any site served by Cloudflare Workers. For local Docs, build from the origi
   cd "$docs"
   tag="orbyn-doc:$(git rev-parse --short HEAD)"
   docker build -t "$tag" .
-  if ! docker container inspect orbyn-doc-staging >/dev/null 2>&1; then
-    docker run -d --name orbyn-doc-staging --restart unless-stopped -p 127.0.0.1:18084:8080 "$tag"
+  if ! docker container inspect "orbyn-doc-$target" >/dev/null 2>&1; then
+    docker run -d --name "orbyn-doc-$target" --restart unless-stopped -p 127.0.0.1:18084:8080 "$tag"
   fi
-  test "$(docker inspect -f '{{.Image}}' orbyn-doc-staging)" = "$(docker image inspect -f '{{.Id}}' "$tag")"
+  test "$(docker inspect -f '{{.Image}}' "orbyn-doc-$target")" = "$(docker image inspect -f '{{.Id}}' "$tag")"
   curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:18084/healthz
 )
 ```
 
-For a separately approved staging copy of the home site, use only the `web` service. Skip the site's legacy cleanup script. Leave production DNS unchanged.
+For a separately approved copy of the home site, use only the `web` service. Skip the site's legacy cleanup script. Leave DNS unchanged until the site passes its checks.
 
 ```bash
 (
   cd "$root/orbyn.dev"
   GIT_SHA=$(git rev-parse --short HEAD)
   export GIT_SHA
-  docker compose -p orbyn-home-staging --env-file /dev/null up -d --build --wait web
+  docker compose -p "orbyn-home-$target" --env-file /dev/null up -d --build --wait web
   curl -fsS http://127.0.0.1:8080/healthz
 )
 ```
 
 ## 7. Connect Cloudflare and verify
 
-Follow [Cloudflare Tunnel setup](docs/deployment.md#cloudflare-tunnel-setup) and use the [server agent installation](docs/deployment.md#install-the-host-connector-from-a-server-agent) on this host. Install one host connector and add only the approved staging routes for services that passed local checks. Keep project tunnel tokens empty. The same guide covers optional native Engineering. Recap uses Vercel and Designs has no bundled server.
+Follow [Cloudflare Tunnel setup](docs/deployment.md#cloudflare-tunnel-setup) and use the [server agent installation](docs/deployment.md#install-the-host-connector-from-a-server-agent) on this host. Install one host connector and add only the approved routes for this PC for services that passed local checks. Keep project tunnel tokens empty. The same guide covers optional native Engineering. Recap uses Vercel and Designs has no bundled server.
 
 Sign-up is invite-only. If explicitly authorized to issue a test invite, run the [Engine invite procedure](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md) privately. Keep the invite in an approved secret store.
 
-Run the [public checks](docs/deployment.md#operations-verification-checklist). With an approved test account, verify email receipt, device approval and an authenticated Hub request. A real job also requires a separately enrolled [Compute worker](docs/compute.md). Do not send invitations or test mail without authorization.
+Run the [public checks](docs/deployment.md#operations-verification-checklist) using only this PC’s hostnames. With an approved test account, verify email receipt, device approval and an authenticated Hub request. A real job also requires a separately enrolled [Compute worker](docs/compute.md). Do not send invitations or test mail without authorization.
 
 Report deployed revisions, running services, migration results, loopback and public checks, backup status and remaining blockers. Exclude private values, installer commands containing tokens, invitation codes and raw logs. On a future update, back up databases and volumes first, review each revision and repeat only affected deployment blocks. A rollback across incompatible migrations requires matching database and storage backups.
