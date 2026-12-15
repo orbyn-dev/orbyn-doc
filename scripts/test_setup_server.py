@@ -78,7 +78,7 @@ class ServerSetup(unittest.TestCase):
         raise AssertionError("unexpected Docker query")
 
     def run_setup(self, environment="staging", host="testpc", *, answers=None, tty=True,
-                  select_only=False, password=PASSWORD, success=True, argv=None):
+                  select_only=False, password=PASSWORD, sender="", success=True, argv=None):
         if answers is None:
             answers = [environment, f"{environment} {host}"]
         output = io.StringIO()
@@ -89,7 +89,7 @@ class ServerSetup(unittest.TestCase):
             stack.enter_context(patch.object(output, "isatty", return_value=tty))
             stack.enter_context(patch("socket.gethostname", return_value=host))
             stack.enter_context(patch("builtins.input", side_effect=answers))
-            prompts = stack.enter_context(patch("getpass.getpass", side_effect=[ADDRESS, password]))
+            prompts = stack.enter_context(patch("getpass.getpass", side_effect=[ADDRESS, sender, password]))
             if argv is None:
                 argv = ["--select-only"] if select_only else []
             status = setup.main(argv)
@@ -205,6 +205,44 @@ class ServerSetup(unittest.TestCase):
         prompts, _ = self.run_setup(tty=False, argv=args)
         prompts.assert_not_called()
         self.assertEqual(read_env(self.paths["engine"])["ORBYN_MAIL_FROM"], ADDRESS)
+
+    def test_interactive_alias_survives_a_retry(self):
+        sender = "Orbyn <noreply@orbyn.dev>"
+        prompts, output = self.run_setup(sender=sender)
+        self.assertIn("From mailbox", prompts.call_args_list[1].args[0])
+        self.assertNotIn(sender, output)
+        engine = self.paths["engine"]
+        original = engine.read_bytes()
+        settings = read_env(engine)
+        self.assertEqual(settings["ORBYN_MAIL_FROM"], sender)
+        self.assertIn("fixture%40example.com:", settings["ORBYN_SMTP_URL"])
+        self.run_setup(argv=["--mail-from", "other@example.com"])
+        self.assertEqual(engine.read_bytes(), original)
+
+    def test_chat_alias_is_separate_from_authentication(self):
+        self.config.mkdir(mode=0o700, parents=True)
+        secret = self.config / "gmail-app-password"
+        secret.write_text(PASSWORD)
+        secret.chmod(0o600)
+        sender = "Orbyn <noreply@orbyn.dev>"
+        args = ["--environment", "staging", "--confirm-host", "testpc",
+                "--gmail-user", "relay@example.com", "--mail-from", sender]
+        prompts, output = self.run_setup(tty=False, argv=args)
+        prompts.assert_not_called()
+        self.assertNotIn(sender, output)
+        settings = read_env(self.paths["engine"])
+        self.assertIn("relay%40example.com:", settings["ORBYN_SMTP_URL"])
+        self.assertEqual(settings["ORBYN_MAIL_FROM"], sender)
+
+    def test_sender_refuses_extra_headers_multiple_mailboxes_and_expansion(self):
+        for sender in ["a@example.com\r\nBcc: b@example.com", "x\nORBYN_MAIL=log",
+                       "a@example.com,b@example.com", "Orbyn <a@bad..com>",
+                       "a@-example.com", "a..b@example.com", "$EXTRA <a@example.com>"]:
+            with self.subTest(sender=sender):
+                _, output = self.run_setup(sender=sender, success=False)
+                self.assertNotIn(sender, output)
+                self.auth.assert_not_called()
+                self.assert_no_settings()
 
     def test_staging_host(self):
         self.check_environment("staging", "staging-host", "-staging")

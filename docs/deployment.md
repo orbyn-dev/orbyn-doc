@@ -158,10 +158,12 @@ In Engine's private `.env` for base Compose, `.env.staging` for the hosted stack
 ```dotenv
 ORBYN_MAIL=
 ORBYN_SMTP_URL=smtp://relay%40example.com:REPLACE_WITH_ENCODED_APP_PASSWORD@smtp.gmail.com:587?tls=required
-ORBYN_MAIL_FROM=Orbyn <reminders@example.com>
+ORBYN_MAIL_FROM=Orbyn <noreply@orbyn.dev>
 ```
 
-Keep `ORBYN_MAIL=` empty to override the staging log default. The username is the full login email with `@` encoded as `%40`. Remove display spaces from the app password. Percent-encode each credential separately and keep the whole URL private. Use the login address or a [verified Gmail alias](https://support.google.com/mail/answer/22370) as the From address. No separate Maddy configuration is needed.
+Keep `ORBYN_MAIL=` empty to override the staging log default. The username is the full login email with `@` encoded as `%40`. Remove display spaces from the app password. Percent-encode each credential separately and keep the whole URL private. The example authenticates as `relay@example.com` and requests `Orbyn <noreply@orbyn.dev>` as From. Use addresses you control. For Google Workspace, have the administrator [assign an alias](https://support.google.com/a/answer/33327) to the login in an approved domain. Configure [Send mail as](https://support.google.com/mail/answer/22370) in that Gmail mailbox and complete any verification. An app password does not authorize arbitrary senders.
+
+For an existing host, back up the private environment file, update only `ORBYN_MAIL_FROM` and leave the SMTP URL, database credentials and authentication setup unchanged. The setup helper preserves existing files. From the selected Engine checkout, use the same Compose project and environment as the running stack. With the [hosted setup](../SERVER-SETUP.md) shell function, run `server_compose config --quiet` then `server_compose up -d --no-deps --force-recreate worker`. Check the From header in an authorized test inbox. If Gmail rejects or rewrites it, verify the alias assignment, Send mail as verification and Workspace policy. Restore the previous approved From and recreate the worker if needed.
 
 ```mermaid
 sequenceDiagram

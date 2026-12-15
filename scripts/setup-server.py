@@ -198,20 +198,37 @@ def public_settings(environment):
     return settings
 
 
-def gmail(config, user, interactive):
+def check_mailbox(address):
+    # A single ASCII dot-atom and DNS name, safe on one literal Compose line.
+    label = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    atom = r"[a-zA-Z0-9_+-]+"
+    if (len(address) > 254 or len(address.partition("@")[0]) > 64
+            or not re.fullmatch(rf"{atom}(?:\.{atom})*@{label}(?:\.{label})+", address)):
+        raise SetupError("Provide a valid Gmail login or approved sender address.")
+
+
+def check_sender(sender):
+    named = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 -]{0,63} <([^<>]+)>", sender)
+    check_mailbox(named[1] if named else sender)
+
+
+def gmail(config, user, sender, interactive):
     password_file = config / "gmail-app-password"
     missing = []
     if not user and not interactive:
-        missing.append("--gmail-user (the Gmail login and sender)")
+        missing.append("--gmail-user (the Gmail login)")
     if not os.path.lexists(password_file) and not interactive:
         missing.append("the private ~/.config/orbyn-server/gmail-app-password file (0600)")
     if missing:
         raise SetupError("Provide " + " and ".join(missing) + ".")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
-        user = user or getpass.getpass("Gmail login and sender: ")
-        if not re.fullmatch(r"[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", user):
-            raise SetupError("Provide a valid Gmail or Workspace login address.")
+        user = user or getpass.getpass("Gmail login: ")
+        check_mailbox(user)
+        if sender is None and interactive:
+            sender = getpass.getpass("Approved From mailbox (blank uses Gmail login): ")
+        sender = sender or user
+        check_sender(sender)
         if os.path.lexists(password_file):
             password = private_read(password_file).removesuffix("\n")
         else:
@@ -220,7 +237,7 @@ def gmail(config, user, interactive):
     if len(password) != 16 or not password.isascii() or not password.isprintable():
         raise SetupError("Provide the 16-character Google app password without line breaks.")
     credentials = quote(user, safe="") + ":" + quote(password, safe="")
-    return user, f"smtp://{credentials}@smtp.gmail.com:587?tls=required"
+    return sender, f"smtp://{credentials}@smtp.gmail.com:587?tls=required"
 
 
 def check_existing(paths, expected):
@@ -351,7 +368,7 @@ def setup(args):
             print("Existing configuration verified. No files changed.")
             return
         check_fresh_host()
-        user, url = gmail(config, args.gmail_user, interactive)
+        sender, url = gmail(config, args.gmail_user, args.mail_from, interactive)
         print("Building Engine and generating the server authentication setup.", flush=True)
         auth = generate_auth(ROOT, environment)
         check_auth(auth)
@@ -359,7 +376,7 @@ def setup(args):
             auth = f"'{auth}'"
         token = secrets.token_hex(32)
         settings["engine"].update(POSTGRES_PASSWORD=secrets.token_hex(24), ORBYN_AUTH_SETUP=auth,
-                                  ORBYN_INTERNAL_TOKEN=token, ORBYN_MAIL_FROM=user, ORBYN_SMTP_URL=url)
+                                  ORBYN_INTERNAL_TOKEN=token, ORBYN_MAIL_FROM=sender, ORBYN_SMTP_URL=url)
         settings["compute"].update(POSTGRES_PASSWORD=secrets.token_hex(24),
                                    ORBYN_ENGINE_INTERNAL_TOKEN=token)
         for app, path in paths.items():
@@ -378,7 +395,8 @@ def main(argv=None):
     parser.add_argument("--select-only", action="store_true", help="Confirm this PC before setup")
     parser.add_argument("--environment", choices=ENVIRONMENTS, help="Explicit human selection")
     parser.add_argument("--confirm-host", help="Exact hostname confirmed by the operator")
-    parser.add_argument("--gmail-user", help="Gmail login and sender, never a password")
+    parser.add_argument("--gmail-user", help="Gmail login, never a password")
+    parser.add_argument("--mail-from", help="Approved sender mailbox, defaults to the Gmail login")
     try:
         setup(parser.parse_args(argv))
         return 0
