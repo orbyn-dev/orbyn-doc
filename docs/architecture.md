@@ -5,31 +5,22 @@ The Orbyn suite shares one account, cryptography, and encrypted sync backend ([`
 ## Suite topology
 
 ```mermaid
-flowchart LR
-  subgraph Apps["Client Applications (own UI + local storage)"]
-    ENG["orbyn-engineering\nRust orbynd + SQLite + React 19"]
-    PLN["orbyn-planner\nReact 19 + Tauri 2 + client store"]
-    NTS["orbyn-notes\nReact 19 + Tauri 2 + client store"]
-    CMP_N["compute-node\nRust node daemon + tray"]
-    CMP_H["compute-hub\nAxum + Postgres"]
-  end
-
-  subgraph Engine["orbyn-engine (shared backend)"]
-    SRV["orbyn-server\nPublic HTTP :8080 + /v1/sync WS"]
-    INT["Private internal listener\nORBYN_INTERNAL_ADDR :8081"]
-    WRK["orbyn-worker\nBackground jobs"]
-    PG["Postgres"]
-  end
-
-  ENG -->|"orbyn-device-client\n(DeviceApp::Engineering)"| SRV
-  PLN -->|"orbyn-wasm\n(WasmAuthCrypto)"| SRV
-  NTS -.->|"orbyn-wasm\n(account entry via VITE_ENGINE_URL)"| SRV
-  CMP_N -->|"HttpEngineClient\n(app: compute)"| SRV
-  CMP_H -->|"POST /internal/v1/sessions/check\n(x-orbyn-internal-token)"| INT
-  SRV --- PG
-  INT --- PG
-  WRK --- PG
+flowchart TD
+  Apps["Engineering, Planner and Notes"] -->|Account and sync| API["Engine API"]
+  Client["Compute desktop or CLI"] -->|Sign in| API
+  Client -->|Encrypted jobs| Hub["Compute Hub on server"]
+  Hub -->|Private session check| API
+  Hub -->|Lease and encrypted input| Node["Paired worker"]
+  Node -->|Encrypted results| Hub
+  Hub --> Store["Compute database and encrypted files"]
+  API --> DB["Engine database"]
+  Worker["Engine mail worker"] --> DB
+  Worker -->|Required TLS| SMTP["SMTP relay"]
 ```
+
+Engine handles accounts and device approval. Compute Hub runs on the server and schedules work on paired machines. Each service owns its database. Docker can host these services and isolate jobs on a worker. The desktop client can submit jobs without Docker.
+
+A future Engineering client can submit through the local Compute CLI or MCP. The diagram shows the current service boundaries. No automatic handoff from Engineering is assumed.
 
 `orbyn-recap` has no database and does not connect to `orbyn-engine`; it serves a static Vite frontend and Node `24.x` Vercel Functions reading public GitHub GraphQL data.
 

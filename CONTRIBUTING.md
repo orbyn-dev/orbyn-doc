@@ -12,7 +12,7 @@ Keep this repository accurate, concise, and safe to publish.
 
 ## Checks before committing
 
-Run these checks from the repository root (Node.js `>= 22`) before opening a pull request:
+Run `npm ci --include=dev` to install the locked Mermaid renderer. Run these checks from the repository root (Node.js `>= 22`) before opening a pull request:
 
 1. Run `npm run build`, `npm run check`, and `npm test` to rebuild `dist/`, verify no local machine paths, personal usernames, private IPs, or secret-like strings appear in tracked files, and confirm all Markdown and generated HTML links (including `#fragment` targets) resolve cleanly.
 2. Inspect `git diff` to confirm minimal, scoped changes and clean commit messages without automated attribution trailers.

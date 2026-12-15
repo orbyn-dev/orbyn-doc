@@ -1,6 +1,8 @@
 FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json README.md CONTRIBUTING.md ./
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --ignore-scripts
+COPY README.md CONTRIBUTING.md ./
 COPY docs ./docs
 COPY scripts ./scripts
 RUN npm run build
