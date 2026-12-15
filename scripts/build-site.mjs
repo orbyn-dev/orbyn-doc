@@ -18,6 +18,13 @@ export const PAGES = [
     group: 'Getting Started',
   },
   {
+    source: 'SERVER-SETUP.md',
+    route: '/server-setup/',
+    outFile: 'server-setup/index.html',
+    navTitle: 'Server Setup',
+    group: 'Getting Started',
+  },
+  {
     source: 'docs/architecture.md',
     route: '/architecture/',
     outFile: 'architecture/index.html',

@@ -69,6 +69,7 @@ function checkMarkdownLinks() {
   const docsDir = path.join(ROOT, 'docs');
   const mdFiles = [
     'README.md',
+    'SERVER-SETUP.md',
     'CONTRIBUTING.md',
     ...fs
       .readdirSync(docsDir)

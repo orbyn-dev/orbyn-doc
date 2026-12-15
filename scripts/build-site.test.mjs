@@ -25,10 +25,11 @@ test('npm run build emits all expected pages and assets', () => {
     cwd: ROOT,
     encoding: 'utf8',
   });
-  assert.match(stdout, /Built 10 documentation pages/);
+  assert.match(stdout, /Built 11 documentation pages/);
 
   const expected = [
     'index.html',
+    'server-setup/index.html',
     'architecture/index.html',
     'engine/index.html',
     'engineering/index.html',
@@ -89,7 +90,7 @@ test('rendered HTML includes Orbyn-products-only policy and account/ownership up
 
 test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim theme tokens', () => {
   const htmlFiles = collectHtmlFiles(DIST);
-  assert.equal(htmlFiles.length, 11);
+  assert.equal(htmlFiles.length, 12); // Eleven pages plus the generated 404.
 
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
@@ -112,14 +113,14 @@ test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim them
   assert.match(css, /#f6f6f6/);
 });
 
-test('search-index.json is valid JSON covering all 10 docs pages', () => {
+test('search-index.json is valid JSON covering all 11 docs pages', () => {
   const raw = fs.readFileSync(path.join(DIST, 'search-index.json'), 'utf8');
   const index = JSON.parse(raw);
   assert.ok(Array.isArray(index));
-  assert.equal(index.length, 10);
+  assert.equal(index.length, 11);
 
   const routes = new Set(index.map((entry) => entry.route));
-  for (const route of ['/', '/architecture/', '/engine/', '/engineering/', '/compute/', '/local-setup/', '/deployment/', '/design-workflow/', '/repos/', '/contributing/']) {
+  for (const route of ['/', '/server-setup/', '/architecture/', '/engine/', '/engineering/', '/compute/', '/local-setup/', '/deployment/', '/design-workflow/', '/repos/', '/contributing/']) {
     assert.ok(routes.has(route), `search-index.json missing route ${route}`);
   }
 });

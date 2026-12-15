@@ -1,5 +1,7 @@
 # Deployment
 
+For a new server, start with the [server setup runbook](../SERVER-SETUP.md).
+
 ## Cloudflare Tunnel setup
 
 This layout runs **one `cloudflared` service on the host** per environment, outside Docker. Give staging and production separate hosts, tunnels, credentials, databases and storage. This example uses staging Compose defaults. Production hostnames are deployment targets. Verify the actual DNS records and running containers before cutover.
@@ -22,6 +24,60 @@ flowchart TD
   Mail[Engine mail worker] --> Identity
   Hub --> Jobs[(Compute Postgres)]
 ```
+
+### Install the host connector from a server agent
+
+Use this path **instead of** the dashboard install command in step 3. This example targets a fresh Debian or Ubuntu host with systemd 247 or newer. First check for an existing service, Docker connector or tunnel managing these hostnames. Reuse a working installation. Never replace an existing tunnel configuration or DNS record without reviewing its routes.
+
+1. Create the remotely managed tunnel in the dashboard or through the [Cloudflare API](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/). A connector token starts a connector. It cannot administer routes or DNS. If the agent lacks account access, have the account operator create the tunnel and add the [published routes](#unified-deployment-matrix).
+2. Install the stable package from [Cloudflare's package repository](https://pkg.cloudflare.com/). Skip this block if a supported version is already installed.
+
+```bash
+set -euo pipefail
+sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
+sudo apt-get update
+sudo apt-get install -y cloudflared
+cloudflared --version
+```
+
+3. Provision the tunnel token through the host secret manager as a root-owned file at `/etc/cloudflared/orbyn.token` with mode `0600`. Keep it out of the checkout, prompts, command arguments and logs. Use [token-file](https://developers.cloudflare.com/tunnel/reference/run-parameters/#token-file) with cloudflared 2025.4.0 or newer. On a fresh host, install one unit as follows.
+
+```bash
+set -euo pipefail
+sudo test -s /etc/cloudflared/orbyn.token
+test "$(sudo stat -c '%U:%a' /etc/cloudflared/orbyn.token)" = root:600
+test -x /usr/bin/cloudflared
+unit=/etc/systemd/system/orbyn-tunnel.service
+if systemctl cat cloudflared.service >/dev/null 2>&1 || sudo test -e "$unit"; then
+  echo "Existing unit found. Check its owner and routes before continuing."
+  exit 1
+fi
+sudo tee "$unit" >/dev/null <<'UNIT'
+[Unit]
+Description=Orbyn Cloudflare Tunnel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=tunnel:/etc/cloudflared/orbyn.token
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file %d/tunnel
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo systemd-analyze verify "$unit"
+sudo systemctl daemon-reload
+sudo systemctl enable --now orbyn-tunnel.service
+systemctl is-active orbyn-tunnel.service
+```
+
+Verify **Healthy** in Cloudflare and finish steps 4 and 5 above. Test each public HTTPS route against its expected application response. An active systemd unit alone does not prove DNS, tunnel routing or application health. If cutover fails, restore the previous routes before disabling the new connector. Keep the previous service and data available until verification succeeds.
 
 ### Unified deployment matrix
 
@@ -57,7 +113,7 @@ The host connector adds no container. If you instead use a Compose tunnel profil
 
 ## End-to-end server setup order
 
-1. Follow [Engine setup](engine.md). Prepare private `.env.staging` files from each project's example. In Engine, set `ORBYN_INTERNAL_ADDR=0.0.0.0:8081` inside the container and a private `ORBYN_INTERNAL_TOKEN`. Set `ORBYN_ACCOUNT_URL` to the active account portal and configure `ORBYN_ALLOWED_ORIGINS` and any key-service origins before starting Engine. For Notes staging, add `https://notes-staging.orbyn.dev` to the comma-separated allowlist, keeping the other required web and desktop origins. Configure [SMTP](#gmail-smtp). With Compose v2, Bash and Python 3.9+, run `./scripts/deploy-staging.sh --check`, review the planned changes, then `./scripts/deploy-staging.sh`. Leave Engine's legacy `--planner` off. It would claim standalone Planner's port 18081.
+1. Follow [Engine setup](engine.md). Prepare private `.env.staging` files from each project's example. In Engine, set `ORBYN_INTERNAL_ADDR=0.0.0.0:8081` inside the container and a private `ORBYN_INTERNAL_TOKEN`. Set `ORBYN_ACCOUNT_URL` to the active account portal and configure `ORBYN_ALLOWED_ORIGINS` and any key-service origins before starting Engine. For Notes staging, add `https://notes-staging.orbyn.dev` to the comma-separated allowlist, keeping the other required web and desktop origins. Configure [SMTP](#gmail-smtp). With Compose v2, Bash and Python 3.9+, run `./scripts/deploy-staging.sh --check`, review the planned changes, then follow the [server runbook](../SERVER-SETUP.md) for a scoped deployment. The full deploy script also pulls changes and prunes dangling Docker images across the host. Leave Engine's legacy `--planner` off. It would claim standalone Planner's port 18081.
 2. In Compute, set `ENGINE_INTERNAL_NETWORK=orbyn-engine-staging_internal`, `ORBYN_ENGINE_INTERNAL_URL=http://server:8081` and the matching `ORBYN_ENGINE_INTERNAL_TOKEN`. Only the Hub needs this private Engine network. Use the [Compute guide](compute.md) for workers.
 3. In Account, Planner and Notes set `VITE_ENGINE_URL` to the public API origin before building. Set Planner's `VITE_ACCOUNT_URL` to the account origin. If Account still points at Planner, follow the [Account cutover](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) and preserve outstanding seven-day deletion and 24-hour unused-account links.
 4. From each of the Compute, Account, Planner and Notes repository roots, run the following after checking the environment file. Confirm migrations exit successfully and the long-running services stay healthy.

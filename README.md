@@ -2,6 +2,18 @@
 
 Public documentation hub for the Orbyn product line. Status across the suite is early; no product has launched or been released yet.
 
+## Set up a server
+
+Start with [SERVER-SETUP.md](SERVER-SETUP.md). A server agent can read it directly from this checkout without installing Node or building the documentation site.
+
+```sh
+git clone https://github.com/orbyn-dev/orbyn-doc.git
+cd orbyn-doc
+cat SERVER-SETUP.md
+```
+
+For an existing checkout, review local changes and use `git pull --ff-only` on a clean `main`. Tell the agent which environment, hostnames and services to use. Provide credentials through the server’s secret store.
+
 ## Documentation map
 
 | Document | Covers |
