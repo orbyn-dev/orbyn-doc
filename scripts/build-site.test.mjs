@@ -25,10 +25,11 @@ test('npm run build emits all expected pages and assets', () => {
     cwd: ROOT,
     encoding: 'utf8',
   });
-  assert.match(stdout, /Built 10 documentation pages/);
+  assert.match(stdout, /Built 11 documentation pages/);
 
   const expected = [
     'index.html',
+    'server-setup/index.html',
     'architecture/index.html',
     'engine/index.html',
     'engineering/index.html',
@@ -89,7 +90,7 @@ test('rendered HTML includes Orbyn-products-only policy and account/ownership up
 
 test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim theme tokens', () => {
   const htmlFiles = collectHtmlFiles(DIST);
-  assert.equal(htmlFiles.length, 11);
+  assert.equal(htmlFiles.length, 12); // Eleven pages plus the generated 404.
 
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
@@ -112,14 +113,14 @@ test('rendered HTML rewrites internal .md links and includes Light/Dark/Dim them
   assert.match(css, /#f6f6f6/);
 });
 
-test('search-index.json is valid JSON covering all 10 docs pages', () => {
+test('search-index.json is valid JSON covering all 11 docs pages', () => {
   const raw = fs.readFileSync(path.join(DIST, 'search-index.json'), 'utf8');
   const index = JSON.parse(raw);
   assert.ok(Array.isArray(index));
-  assert.equal(index.length, 10);
+  assert.equal(index.length, 11);
 
   const routes = new Set(index.map((entry) => entry.route));
-  for (const route of ['/', '/architecture/', '/engine/', '/engineering/', '/compute/', '/local-setup/', '/deployment/', '/design-workflow/', '/repos/', '/contributing/']) {
+  for (const route of ['/', '/server-setup/', '/architecture/', '/engine/', '/engineering/', '/compute/', '/local-setup/', '/deployment/', '/design-workflow/', '/repos/', '/contributing/']) {
     assert.ok(routes.has(route), `search-index.json missing route ${route}`);
   }
 });
@@ -167,19 +168,21 @@ test('node scripts/check-docs.mjs exits 0 cleanly', () => {
 });
 
 test('Mermaid renders offline with readable source and no executable diagram markup', () => {
-  for (const [route, label] of [
+  for (const [route, ...labels] of [
     ['', 'Compute Hub'],
     ['architecture/', 'Engine API'],
     ['engine/', 'Engine mail worker'],
     ['compute/', 'Validate session privately'],
-    ['deployment/', 'Require STARTTLS on port 587'],
+    ['deployment/', 'Outbound tunnel', 'Require STARTTLS on port 587'],
   ]) {
     const html = fs.readFileSync(path.join(DIST, route, 'index.html'), 'utf8');
-    const image = html.match(/<img alt="[^"]+" src="data:image\/svg\+xml;base64,([^"]+)"/);
-    assert.ok(image, route);
-    const svg = Buffer.from(image[1], 'base64').toString('utf8');
-    assert.ok(svg.startsWith('<svg') && svg.includes(label), route);
-    assert.doesNotMatch(svg, /@import|<script|fonts\.googleapis/i);
+    const images = [...html.matchAll(/<img alt="[^"]+" src="data:image\/svg\+xml;base64,([^"]+)"/g)];
+    assert.equal(images.length, labels.length, route);
+    for (const [index, image] of images.entries()) {
+      const svg = Buffer.from(image[1], 'base64').toString('utf8');
+      assert.ok(svg.startsWith('<svg') && svg.includes(labels[index]), route + labels[index]);
+      assert.doesNotMatch(svg, /@import|<script|fonts\.googleapis/i);
+    }
     assert.match(html, /<summary>Mermaid source<\/summary>/);
     assert.match(html, /class="language-mermaid"/);
   }
