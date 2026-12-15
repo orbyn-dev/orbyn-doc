@@ -71,6 +71,14 @@ Each check gives Hub a read-only grant valid for at most 60 seconds. The Engine 
 
 If the check fails, verify the Engine environment and device approval. Older devices without the signed `engineering` label need enrollment through the current Engineering client. Renaming the device cannot add that label. If rate limited, wait a minute before retrying.
 
+## Approve a new computer
+
+In Compute Desktop or Orbyn Account, a pending device can request email help after sign-in. Open the link in your trusted signup browser, check the highlighted device under **Devices** and choose **Approve**. Compare the six digits on both screens and confirm only if they match.
+
+Without that browser, use another trusted device or request an eight-digit email code. Enter it on the requesting device within ten minutes to see the account email and trusted-device count. Encrypted data stays locked until a trusted device approves. Both email options share a one-minute cooldown and three sends per account per hour.
+
+Operators should apply Engine migration `0023_device_approval_email.sql`, update the API and worker together, and check `ORBYN_ACCOUNT_URL` and [Gmail settings](deployment.md#gmail-smtp) before updating clients.
+
 ## Connect and verify
 
 Use an account on the selected Engine. Ask the operator for the public Engine and Hub URLs. Set `ENGINE_URL`, `HUB_URL` and `EMAIL` in your shell. Supply `ORBYN_PASSWORD` through a secret manager and clear it immediately after login. The terminal prompt may echo input.
