@@ -1,3 +1,4 @@
+import { renderMermaidSVG } from 'beautiful-mermaid';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,13 @@ export const PAGES = [
     outFile: 'design-workflow/index.html',
     navTitle: 'Design & Skills Workflow',
     group: 'Guides',
+  },
+  {
+    source: 'docs/engine.md',
+    route: '/engine/',
+    outFile: 'engine/index.html',
+    navTitle: 'Orbyn Engine',
+    group: 'Products',
   },
   {
     source: 'docs/engineering.md',
@@ -440,6 +448,13 @@ function isWarningCallout(rawInnerMarkdown) {
   );
 }
 
+function diagramPreview(source, heading) {
+  const svg = renderMermaidSVG(source, { font: 'system-ui' }).replace(/^\s*@import url\([^\n]*\);/gm, '');
+  const encoded = Buffer.from(svg).toString('base64');
+  const alt = escapeHtml(heading || 'Architecture diagram');
+  return `<div class="diagram"><img alt="${alt}" src="data:image/svg+xml;base64,${encoded}"></div><details class="diagram-source"><summary>Mermaid source</summary>`;
+}
+
 export function renderMarkdown(markdown, sourceFile, sharedState = null) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const state = sharedState || {
@@ -483,10 +498,13 @@ export function renderMarkdown(markdown, sourceFile, sharedState = null) {
       const badge = isMermaid ? 'Mermaid' : lang || 'text';
       const langClass = lang ? ` class="language-${escapeHtml(lang.toLowerCase())}"` : '';
       const blockClass = isMermaid ? 'code-block code-block--mermaid' : 'code-block';
+      // Keep diagrams isolated as images. No remote fonts, script or raw SVG in the page.
+      const preview = isMermaid ? diagramPreview(code, state.headings.at(-1)?.text || state.title) : '';
       blocks.push(
-        `<div class="${blockClass}"><div class="code-header"><span class="code-lang">${escapeHtml(badge)}</span><button type="button" class="copy-btn" data-copy aria-label="Copy code">Copy</button></div><pre><code${langClass}>${escapeHtml(code)}</code></pre></div>`,
+        `${preview}<div class="${blockClass}"><div class="code-header"><span class="code-lang">${escapeHtml(badge)}</span><button type="button" class="copy-btn" data-copy aria-label="Copy code">Copy</button></div><pre><code${langClass}>${escapeHtml(code)}</code></pre></div>`,
       );
-      if (!isMermaid) state.plainParts.push(code);
+      if (isMermaid) blocks.push('</details>');
+      else state.plainParts.push(code);
       continue;
     }
 
@@ -1238,6 +1256,18 @@ body {
   color: var(--ink);
   font-size: inherit;
 }
+
+.diagram {
+  overflow-x: auto;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-code);
+}
+.diagram img { display: block; margin: auto; max-width: none; mix-blend-mode: multiply; }
+[data-theme="dark"] .diagram img,
+[data-theme="dim"] .diagram img { filter: invert(1); mix-blend-mode: screen; }
+.diagram-source summary { cursor: pointer; color: var(--ink-muted); padding: .5rem 0; }
 
 .code-block--mermaid pre code {
   color: var(--ink-muted);

@@ -13,7 +13,9 @@ Unified deployment and operations guide for the `orbyn-dev` suite and `doc.orbyn
 
 ## End-to-end server setup order
 
-Deploy services in dependency order so backend listeners, internal networks, and public URLs exist before downstream web bundles or hubs reference them:
+Start with [Engine setup](engine.md). The Engine deployment script uses Docker Compose v2, Bash and Python 3.9 or newer for mail configuration validation. Run `./scripts/deploy-staging.sh --check` in Engine before replacing containers. Keep rendered Compose settings private.
+
+Deploy services in dependency order so backend listeners, internal networks and public URLs exist before downstream clients use them.
 
 1. **Postgres + `orbyn-engine`** (`api.orbyn.dev`, `log.orbyn.dev`; staging `api-staging.orbyn.dev`, `log-staging.orbyn.dev`) — Deploy first because downstream apps depend on the shared OPAQUE auth, key service, transparency log, and encrypted sync backend. Run schema migrations, create the internal Docker network `orbyn-engine-staging_internal`, and generate `ORBYN_AUTH_SETUP` once via `server auth-setup` (never rotate after sign-ups).
 2. **`orbyn-account`** (`account.orbyn.dev`; staging `account-staging.orbyn.dev`) — Deploy after `orbyn-engine` is healthy to serve the dedicated OPAQUE, two-factor sign-in, data protection, trusted devices, and account-deletion portal. Cutover from the temporary `orbyn-planner` staging route requires setting `ORBYN_ACCOUNT_URL`, `ORBYN_ALLOWED_ORIGINS`, and `ORBYN_KS_ALLOWED_ORIGINS` on `orbyn-engine` and draining active 7-day account-deletion and 24-hour delete-unused links.
@@ -28,13 +30,45 @@ Deploy services in dependency order so backend listeners, internal networks, and
 
 > **Orbyn products only:** `orbyn-designs` and `designs.orbyn.dev` are maintained for engineers and contributors working on Orbyn products only — not for third-party or unrelated products.
 
+## Gmail SMTP
+
+The [Engine mail guide](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/mail.md) covers setup, delivery checks and rollback. The Engine worker sends account email. Compute clients, Hub and paired machines need no SMTP settings. Use [Google’s Gmail SMTP server](https://support.google.com/a/answer/176600) with two-step verification and a dedicated [app password](https://support.google.com/accounts/answer/185833).
+
+In Engine's private `.env` for base Compose, `.env.staging` for the hosted stack or `.env.local` for a controlled test, uncomment the three mail lines and replace the placeholders.
+
+```dotenv
+ORBYN_MAIL=
+ORBYN_SMTP_URL=smtp://relay%40example.com:REPLACE_WITH_ENCODED_APP_PASSWORD@smtp.gmail.com:587?tls=required
+ORBYN_MAIL_FROM=Orbyn <reminders@example.com>
+```
+
+Keep `ORBYN_MAIL=` empty to override the staging log default. The username is the full login email with `@` encoded as `%40`. Remove display spaces from the app password. Percent-encode each credential separately and keep the whole URL private. Use the login address or a [verified Gmail alias](https://support.google.com/mail/answer/22370) as the From address. No separate Maddy configuration is needed.
+
+```mermaid
+sequenceDiagram
+  participant App as App
+  participant API as Engine
+  participant W as Mail worker
+  participant G as Gmail SMTP
+  App->>API: Request verification
+  API->>W: Queue account email
+  W->>G: Require STARTTLS on port 587
+  W->>G: Authenticate with the Google account
+  G-->>W: Accept or reject delivery
+  App->>API: Submit code from mailbox
+```
+
+Recreate the server and worker using the [Engine deployment runbook](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md). Verify receipt in an approved test inbox and complete verification. SMTP acceptance alone does not prove delivery. Check sender permissions, login and app password on rejection. For a TLS failure check port 587 and certificate trust. Keep TLS required.
+
+When migrating from Maddy, retire old relay settings and duplicate host, port, security and login variables after confirming delivery. Inbound routing is separate. To roll back, restore the previous working TLS URL and sender. Never enable code logging in production.
+
 ## Unified deployment matrix
 
 | Service / Domain | Runtime & Config | Host Loopback → Container Port | Cloudflare / Edge Target | Health Check | Repo Deploy Doc |
 | --- | --- | --- | --- | --- | --- |
 | `orbyn-engine` (`api.orbyn.dev`, `log.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `./scripts/deploy-staging.sh`) | `127.0.0.1:${SERVER_PORT:-18080}:8080`, `127.0.0.1:${KS_PUBLIC_PORT:-18480}:8480` (`--smoke`); Postgres + `:8081` internal only | Tunnel `http://server:8080` & `http://keyservice:8480` | `GET /health` (`200`), `GET /v1/keys`, `GET /v1/log/head`, `POST http://server:8081/internal/v1/sessions/check` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/deployment.md) ([`docs/staging.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/staging.md), [`docs/local.md`](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/local.md)) |
 | `orbyn-account` (`account.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `Dockerfile` `nginxinc/nginx-unprivileged:1.28-alpine`) | `127.0.0.1:${ACCOUNT_PORT:-18083}:8080` | Tunnel `http://account:8080` (or `http://127.0.0.1:18083`) / Workers Static Assets (`dist/`) | `GET /healthz` (`200 ok`), `GET /version.txt` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-account/blob/main/docs/deployment.md) |
-| `orbyn-compute` (`compute.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, Postgres 17 + `migrate` + `compute-hub`, `Dockerfile`) | `127.0.0.1:${HUB_PORT:-19090}:8080` (base `compose.yaml`: `19090`) | Tunnel `http://compute-hub:8080` (WebSockets enabled) | `GET /ready` (Docker readiness), `GET /health` (liveness/version JSON), `orbyn-compute hub health <url>` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md) |
+| `orbyn-compute` (`compute.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, Postgres 17 + `migrate` + `compute-hub`, `Dockerfile`) | `127.0.0.1:${HUB_PORT:-19090}:8080` (base `compose.yaml`: `19090`) | Tunnel `http://compute-hub:8080` (WebSockets enabled) | `GET /ready` (Docker readiness), `GET /health` (liveness/version JSON) | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/deployment.md) |
 | `orbyn-planner` (`planner.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, `web/Dockerfile` `nginxinc/nginx-unprivileged:1.28-alpine`) | `127.0.0.1:${PLANNER_PORT:-18081}:8080` | Tunnel `http://127.0.0.1:18081` (or `http://planner:8080`) / Workers Static Assets | `GET /healthz` (`200 ok`), `GET /version.txt` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-planner/blob/main/docs/deployment.md) |
 | `orbyn-engineering` (`engineer.orbyn.dev`) | `orbynd` + `web/dist` / Tauri 2 desktop app (no `Dockerfile` in-repo; `--remote --tls-terminated --allowed-host engineer.orbyn.dev`) | `orbynd serve` defaults to `127.0.0.1:0` (or `--port <PORT>`); Vite dev `5273` | External TLS/Cloudflare (Full strict, WebSockets on, Rocket Loader off, `X-Forwarded-Proto: https`, Cloudflare Access recommended) | No unauthenticated `/health`; `GET /` (`200 OK` with `--ui-dir`); authenticated (`Bearer` / `orbyn_session` cookie) `GET /api/info`, `GET /api/health/dependencies`, `orbyn status --json` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-engineering/blob/main/docs/deployment.md) ([`docs/setup.md`](https://github.com/orbyn-dev/orbyn-engineering/blob/main/docs/setup.md)) |
 | `orbyn-notes` (`notes.orbyn.dev`) | Docker Compose (`compose.staging.yaml`, hardened nginx + `web/dist/`, Node 24, `VITE_ENGINE_URL` at build time) | `127.0.0.1:18085:8080` (local dev `5177`) | Tunnel `http://127.0.0.1:18085` / static HTTPS edge with `application/wasm` & strict CSP | `GET /healthz` (`200 ok`), `GET /version.txt`, `GET /` (`200`), `GET /sw.js` (`200`, `Cache-Control: no-cache`), `.wasm` as `application/wasm` | [`docs/deployment.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/deployment.md) ([`docs/beta-staging.md`](https://github.com/orbyn-dev/orbyn-notes/blob/main/docs/beta-staging.md)) |
@@ -55,9 +89,9 @@ Deploy services in dependency order so backend listeners, internal networks, and
 | `orbyn-engine` | `ORBYN_KS_ALLOWED_ORIGINS` | Runtime | CORS origin allowlist for `orbyn-keyservice` (`:8480`) |
 | `orbyn-engine` | `ORBYN_INTERNAL_ADDR` | Runtime | Private bind address (`:8081`) for internal session verification |
 | `orbyn-engine` | `ORBYN_INTERNAL_TOKEN` | Runtime | Shared secret authenticating `x-orbyn-internal-token` requests |
-| `orbyn-engine` | `ORBYN_MAIL` | Runtime | Outbound mail transport mode |
-| `orbyn-engine` | `ORBYN_SMTP_URL` | Runtime | SMTP connection URL for verification and deletion emails |
-| `orbyn-engine` | `ORBYN_MAIL_FROM` | Runtime | Sender address for outbound engine emails |
+| `orbyn-engine` | `ORBYN_MAIL` | Runtime | Empty for SMTP. Local and staging Compose default to `log-codes` when omitted |
+| `orbyn-engine` | `ORBYN_SMTP_URL` | Runtime | Worker-only TLS connection URL for verification and deletion emails |
+| `orbyn-engine` | `ORBYN_MAIL_FROM` | Runtime | Worker-only sender mailbox approved by the relay |
 | `orbyn-engine` | `CLOUDFLARE_TUNNEL_TOKEN` | Runtime | Cloudflare Tunnel token for `cloudflared` ingress |
 | `orbyn-account` | `VITE_ENGINE_URL` | Build-time | Public `orbyn-engine` URL compiled into the web bundle |
 | `orbyn-account` | `VITE_ORBYN_SITE_URL` | Build-time | Root `orbyn.dev` URL linked from account navigation |
@@ -88,11 +122,12 @@ Deploy services in dependency order so backend listeners, internal networks, and
 
 ## Deploying `doc.orbyn.dev`
 
-`orbyn-doc` builds a zero-dependency static site (`dist/`) on Node.js `>= 22`. Choose either Cloudflare Workers Static Assets or the unprivileged nginx container behind a Cloudflare Tunnel.
+`orbyn-doc` renders Mermaid to static SVG and builds the site (`dist/`) on Node.js `>= 22`. Choose either Cloudflare Workers Static Assets or the unprivileged nginx container behind a Cloudflare Tunnel.
 
 ### Option A — Cloudflare Workers Static Assets (recommended)
 
 ```sh
+npm ci --include=dev
 npm run build
 npm run check
 npx wrangler deploy

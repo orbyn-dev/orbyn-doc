@@ -12,5 +12,8 @@
   },
   "engines": {
     "node": ">=22.0.0"
+  },
+  "devDependencies": {
+    "beautiful-mermaid": "1.1.3"
   }
 }

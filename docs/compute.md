@@ -4,6 +4,79 @@
 
 Status: Units 1–15 implemented on `main` (pre-v1; unreleased). See [Architecture](architecture.md) for suite topology, [Local Setup](local-setup.md#4-orbyn-compute) for local Docker Compose wiring, and [Deployment](deployment.md) for staging/production setup.
 
+## Install Compute
+
+Use a source checkout while signed releases are unavailable. Install Git and current stable Rust with Cargo. The locked SQLx release requires Rust 1.94 or newer. Run these commands in a terminal on the machine that will submit jobs.
+
+```sh
+git clone https://github.com/orbyn-dev/orbyn-compute.git
+cd orbyn-compute
+cargo install --locked --path crates/compute-cli
+orbyn-compute --version
+orbyn-compute presets
+```
+
+For the desktop client, also install Node.js 22 or later and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for the operating system. From the checkout run
+
+```sh
+cargo install tauri-cli --version "^2" --locked
+cd desktop
+npm ci
+cargo tauri dev
+```
+
+Use `cargo tauri build` from the desktop directory for a local package. The app manages a local daemon. The web dashboard is served separately by Compute Hub.
+
+| Machine | What runs there | Docker requirement |
+| --- | --- | --- |
+| Submitter | Desktop, CLI or MCP | None for submitting work |
+| Worker | Compute node and local policy | Default container jobs need a Docker-compatible runtime. Native process jobs require explicit permission and run with host access. |
+| Server | Engine and Compute Hub with separate storage | The documented deployment uses Docker Compose. Users of an existing service skip this step. |
+
+## Connect and verify
+
+Use an account on the selected Engine. Ask the operator for the public Engine and Hub URLs. Set `ENGINE_URL`, `HUB_URL` and `EMAIL` in your shell. Supply `ORBYN_PASSWORD` through a secret manager and clear it immediately after login. The terminal prompt may echo input.
+
+```sh
+orbyn-compute login --engine "$ENGINE_URL" --hub "$HUB_URL" --email "$EMAIL"
+orbyn-compute devices status
+```
+
+For a new device, run `orbyn-compute devices status --wait`. On the trusted device run `orbyn-compute devices list` followed by `orbyn-compute devices approve DEVICE_ID`. Compare the six digits and confirm only a match on both devices.
+
+On the worker, stop the daemon or quit Desktop. Check any existing limits with `orbyn-compute node limits show` before replacing them. Choosing `both` enables sharing when the daemon starts. The example permits two cores and 4 GiB of RAM. The default storage allowance is 20 GiB with 15 GiB reserved free. Adjust these limits to fit the machine.
+
+```sh
+orbyn-compute node init --role both --cpu 2 --ram 4GiB --sandbox container
+orbyn-compute node limits show
+orbyn-compute node start
+```
+
+Keep the node running. On the submitter, use an empty directory for the first job. The worker needs access to the Alpine image.
+
+```sh
+orbyn-compute nodes
+orbyn-compute run --image alpine:3.20 --no-warm-cache -- echo compute-ready
+orbyn-compute jobs
+```
+
+Inspect `orbyn-compute status <job-id>`. Next, enter a trusted repository and run `orbyn-compute test .`. Container networking is disabled by default, so make dependencies available in the image or approved caches. Use `orbyn-compute share off` on the worker to stop sharing. For scoped credentials, native process safeguards or a queued job, see the [worker guide](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/setup.md).
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant H as Hub
+  participant E as Engine
+  participant W as Worker
+  C->>E: Sign in and establish device trust
+  C->>H: Submit encrypted work
+  H->>E: Validate session privately
+  E-->>H: Session status
+  H->>W: Lease eligible shard
+  W-->>H: Encrypted output and status
+  H-->>C: Retrieve results
+```
+
 ## Universal polyglot sharding
 
 `orbyn-compute test [dir]` (implemented in `compute-core::{workflows,affected}`) detects workspace frameworks and splits test suites across up to 64 shards (`--shards 1..=64`) with Longest-Processing-Time (LPT) scheduling and EMA duration history:

@@ -6,9 +6,17 @@ Run `orbyn-engine` locally and wire client repositories against it for developme
 
 ## 1. Start `orbyn-engine` locally
 
-Prerequisites: Docker with its daemon running and ~2 GB of free disk space.
+Install Git, Bash, curl and Docker with Compose v2. Start Docker and allow room for images, Rust build caches and Postgres.
 
-In your `orbyn-engine` checkout:
+For a fresh installation, clone both repositories side by side. Skip the clone commands if they already exist.
+
+```sh
+git clone https://github.com/orbyn-dev/orbyn-engine.git
+git clone https://github.com/orbyn-dev/orbyn-compute.git
+cd orbyn-engine
+```
+
+In the Engine checkout run
 
 ```sh
 ./scripts/local.sh setup
@@ -27,7 +35,7 @@ What this starts:
 
 ### Invites and email codes
 
-Local sign-up is invite-only, and 8-character email verification codes are logged by `orbyn-worker` instead of sent by email:
+The default local stack is invite-only. The worker logs eight-character verification codes. These commands assume the default `log-codes` mode. For real delivery, follow [Gmail SMTP](deployment.md#gmail-smtp) with a dedicated test mailbox. The log lookup will then stop returning codes.
 
 ```sh
 # Print one new invite code (for scripts/tests or manual sign-up)
@@ -52,10 +60,10 @@ Note: The local stack does not run the key service (`/v1/keychain/service-key` r
 
 ### Optional private internal listener (for `orbyn-compute`)
 
-If testing `orbyn-compute` (`compute-hub`) against the local engine, configure `ORBYN_INTERNAL_ADDR` and `ORBYN_INTERNAL_TOKEN` on `orbyn-engine`:
+For two containerized services follow [the private Docker link](#4-orbyn-compute) below. If Engine itself runs directly on the host, configure its process as follows.
 
 - Host-to-host: `ORBYN_INTERNAL_ADDR=127.0.0.1:8081`
-- Containerized `compute-hub` reaching host engine via `host.docker.internal:8081`: `ORBYN_INTERNAL_ADDR=0.0.0.0:8081` (keep firewall-restricted to loopback/Docker bridge)
+- For a containerized Hub reaching a host Engine via `host.docker.internal:8081`, bind the private listener to a Docker-reachable interface and restrict access to the Docker bridge. Prefer the private link below when both services use Compose.
 - Set `ORBYN_INTERNAL_TOKEN` to a local test secret matching `ORBYN_ENGINE_INTERNAL_TOKEN` in `orbyn-compute`.
 
 ### `orbyn-engine` checks
@@ -118,19 +126,69 @@ cd src-tauri && cargo test && cargo clippy
 
 ## 4. `orbyn-compute`
 
-With `orbyn-engine` running and `ORBYN_INTERNAL_ADDR` + `ORBYN_INTERNAL_TOKEN` enabled:
+If you already have access to a Hub, go directly to [client installation](compute.md#install-compute). The steps below run both backends on one development machine using Docker Compose v2. Use a POSIX shell and the sibling checkouts from step 1.
 
-Start `compute-hub` + Postgres + Web Dashboard locally via Docker Compose:
+### Connect the containers privately
 
-```sh
-ORBYN_ENGINE_INTERNAL_TOKEN=<local-test-token> \
-docker compose -f compose.yaml -f compose.local.yaml up --build -d
+In the Engine checkout, add the following two lines to the existing ignored `.env.local`. Generate a test token locally with `openssl rand -hex 32`. Replace the placeholder with that same value in both files. Keep the original `ORBYN_AUTH_SETUP` unchanged.
+
+```dotenv
+ORBYN_INTERNAL_ADDR=0.0.0.0:8081
+ORBYN_INTERNAL_TOKEN=REPLACE_WITH_LOCAL_TOKEN
 ```
 
-- `compose.local.yaml` sets `ORBYN_ENGINE_INTERNAL_URL` to `http://host.docker.internal:8081` by default (use `http://127.0.0.1:8081` when running `compute-hub` directly on the host).
-- `compute-hub` serves the Web Dashboard on `127.0.0.1:19090` and exposes `/health`.
-- `compute-node` configures `engine_url` to `http://127.0.0.1:8080` with `app: "compute"`.
-- Run `orbyn-compute presets` to list the 10 built-in presets, or `orbyn-compute test [dir]` for auto-sharded polyglot test runs with persistent warm-cache volumes (`--cache-scope`, `--cache-read-only`, `--no-warm-cache`). See [Orbyn Compute](compute.md).
+Restart Engine and connect only its server to a new private network. The listener binds inside the container. Leave port 8081 unpublished.
+
+```sh
+./scripts/local.sh up
+docker network create --internal orbyn-local-session
+server_id=$(docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml ps -q server)
+docker network connect --alias engine-api orbyn-local-session "$server_id"
+cd ../orbyn-compute
+```
+
+In Compute's ignored `.env.local` set
+
+```dotenv
+ORBYN_ENGINE_INTERNAL_URL=http://engine-api:8081
+ORBYN_ENGINE_INTERNAL_TOKEN=REPLACE_WITH_LOCAL_TOKEN
+```
+
+Start Compute with the extra network attached to the Hub. The two Postgres services stay on their own project networks.
+
+```sh
+docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml -f - up --build -d --wait <<'YAML'
+services:
+  compute-hub:
+    networks: [default, sessions]
+networks:
+  sessions:
+    external: true
+    name: orbyn-local-session
+YAML
+curl -fsS http://127.0.0.1:8080/health
+curl -fsS http://127.0.0.1:19090/health
+curl -fsS http://127.0.0.1:19090/ready
+```
+
+### First sign-in and troubleshooting
+
+Install the [Compute CLI](compute.md#install-compute). Use `http://127.0.0.1:8080` for Engine and `http://127.0.0.1:19090` for Hub. Use an isolated test profile. Set `INVITE` from step 1 and inject a test password through `ORBYN_PASSWORD`. Clear the password variable after signup.
+
+```sh
+orbyn-compute signup --engine http://127.0.0.1:8080 --hub http://127.0.0.1:19090 --email test@example.com --invite "$INVITE"
+# In Engine, retrieve the code using ./scripts/local.sh latest-code test@example.com
+# Set CODE in this shell before continuing.
+orbyn-compute verify-email --code "$CODE"
+orbyn-compute devices status
+orbyn-compute jobs
+```
+
+Pause after signup to set `CODE` from the newest test code in the Engine checkout. A successful authenticated job listing tests the private session check even if no worker is online.
+
+- If Engine recreates its server container, repeat the `server_id` and `docker network connect` steps. Create the network only once.
+- If the Hub cannot validate a session, check network membership, alias and matching tokens. The host gateway cannot reach an unpublished container port.
+- To stop, run `docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml down` in Compute, then `./scripts/local.sh down` in Engine. Remove the unused link with `docker network rm orbyn-local-session`. Keep both databases and the sign-in secret for the next run.
 
 ## 5. `orbyn-notes` and `orbyn-recap`
 

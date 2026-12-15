@@ -7,6 +7,7 @@ Public documentation hub for the Orbyn product line. Status across the suite is 
 | Document | Covers |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Suite topology, trust boundaries, auth, encrypted sync, and client connections |
+| [Orbyn Engine](docs/engine.md) | Install the account backend, verify signup and connect mail |
 | [Orbyn Engineering](docs/engineering.md) | Workspace crate map, supported engines and background capabilities, Crew/Session Plan workflows, and CI/dev speed tooling |
 | [Orbyn Compute](docs/compute.md) | Polyglot sharding, LRU persistent warm-cache volumes (`CacheMountPolicy`), 10 built-in presets, and MCP tools |
 | [Local setup](docs/local-setup.md) | Running `orbyn-engine` locally and wiring each app against it |
@@ -15,7 +16,27 @@ Public documentation hub for the Orbyn product line. Status across the suite is 
 | [Repositories](docs/repos.md) | Full product-line repository directory, stacks, licenses, and entry points |
 | [Contributing](CONTRIBUTING.md) | Verification rules and link checks for documentation changes |
 
+## Choose a setup
+
+| Goal | Start here |
+| --- | --- |
+| Install Compute and submit work | [Client and worker installation](docs/compute.md#install-compute) |
+| Run both backends on a development machine | [Local Engine and Hub](docs/local-setup.md) |
+| Operate the server | [Deployment order](docs/deployment.md#end-to-end-server-setup-order) |
+| Send verification email through Google Workspace | [Gmail SMTP](docs/deployment.md#gmail-smtp) |
+
 ## Architecture at a glance
+
+```mermaid
+flowchart TD
+  App["Compute app or CLI"] -->|Sign in| Engine["Orbyn Engine"]
+  App -->|Submit encrypted job| Hub["Compute Hub"]
+  Hub -->|Validate session| Engine
+  Hub -->|Assign work| Worker["Paired machine"]
+  Worker -->|Return encrypted result| Hub
+  Engine -->|Queue email| Mail["Engine mail worker"]
+  Mail -->|TLS| Relay["Gmail or other SMTP relay"]
+```
 
 - **Shared backend (`orbyn-engine`):** One Rust + Postgres service (`orbyn-server` and `orbyn-worker` in a single Docker image) handling accounts via OPAQUE (RFC 9807), trusted device pairing, client-side XChaCha20-Poly1305 encrypted sync, keychain, and transparency logs.
 - **App-owned local state:** Each client keeps its own UI and local storage (`SQLite` or client/browser store) and remains usable offline.
@@ -50,9 +71,10 @@ See [Domains](docs/repos.md#domains) for the full 1-to-1 ownership table and sta
 
 ## Local docs site
 
-Build and preview the `doc.orbyn.dev` static site locally (requires Node.js `>= 22`, zero external npm dependencies):
+Build and preview the `doc.orbyn.dev` static site locally (requires Node.js `>= 22`):
 
 ```sh
+npm ci          # Install the locked build-time SVG renderer
 npm run build   # Build static HTML and search index into dist/
 npm run serve   # Preview dist/ at http://127.0.0.1:4173
 npm run check   # Verify secrets/paths, Markdown links, and built HTML links
