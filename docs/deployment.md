@@ -144,9 +144,43 @@ See the [Engine authorization contract](https://github.com/orbyn-dev/orbyn-engin
 ## Device confirmation rollout
 
 1. Start on the staging PC. Record revisions and back up both databases, storage and matching private configuration. Never copy staging credentials or sessions to production.
-2. Apply Engine migrations including `0023_device_approval_email.sql`. Upgrade the API and mail worker together. Verify the public Account origin and [mail delivery](#gmail-smtp) before upgrading clients.
+2. Apply the migrations shipped with each build in order. Engine uses `0023_device_approval_email.sql`, `0024_grant_management.sql` and `0025_support_references.sql` for device email, individual grants and optional support references. In Compute Hub’s separate database, apply `0011_action_provenance.sql` and `0012_shard_evidence.sql` before upgrading the Hub. Workers can upgrade separately. Older records have no phase timings. Expect older results without evidence to run again. Upgrade the API and mail worker together. Verify the public Account origin and [mail delivery](#gmail-smtp) before upgrading clients.
 3. Use authorized test profiles to check [device status and recovery](engine.md#device-status-and-recovery). Test fresh login, a returning browser and an existing pending device if available. Confirm a review link grants nothing. Open an encrypted test record after pairing. Remove the test device from another profile and verify the next protected request fails.
 4. Check that older clients still have a supported path and newer clients handle missing capabilities. Stop on unexpected access, lost edits or unreadable records. Repeat on the production PC only after staging passes and production rollout is approved.
+
+### Optional private Engine diagnostics
+
+Apply `0026_operator_audit.sql` with [Engine #184](https://github.com/orbyn-dev/orbyn-engine/pull/184) even if diagnostics stay disabled. The stock Compose files do not forward the two diagnostic settings. On the confirmed staging PC, verify the existing `ORBYN_ENV=staging` and follow the [private operator guide](https://github.com/orbyn-dev/orbyn-engine/blob/5cde8a0470ec7c9dc5a6a2dd8cd9df4ca61bbfd5/docs/operator.md). Never expose the internal port through Cloudflare.
+
+Outside Git, use a private directory `$HOME/.config/orbyn-server` with mode 0700. Create two host-local files with mode 0600. In `operator.env`, set only `ORBYN_SUPPORT_REFERENCES=1` and `ORBYN_OPERATORS` with approved role verifiers. Keep the latter empty until approved. Never store raw operator credentials here. Save this override as `operator.yaml` in the same directory.
+
+```yaml
+services:
+  server:
+    env_file:
+      - "${HOME}/.config/orbyn-server/operator.env"
+```
+
+From the Engine checkout, keep the running project's name, environment file and original Compose files in order. Append this override last. The [hosted setup](../SERVER-SETUP.md) uses the following commands with its existing `server_compose` function. Validate quietly to avoid printing settings. A restart alone keeps the old container environment.
+
+```bash
+override="$HOME/.config/orbyn-server/operator.yaml"
+server_compose -f "$override" config --quiet &&
+  server_compose -f "$override" up -d --wait --no-deps --force-recreate server
+```
+
+Check API health and use the private CLI to confirm the approved role works and an unrelated role is denied. Include the override on future Engine server recreations while enabled. To roll back, omit only this override and recreate the server again.
+
+```bash
+server_compose config --quiet &&
+  server_compose up -d --wait --no-deps --force-recreate server
+```
+
+Verify API health, unavailable private operator routes and absence of new support references. Preserve the audit table.
+
+### Pilot compatibility and rollback
+
+For the [Compute verification pilot](https://github.com/orbyn-dev/orbyn-compute/blob/main/docs/agent-changes.md), resubmit pre-v4 subscriptions. Preserve local quarantine markers with client keys. If results disagree, set `deterministic` to false for every check on every pilot client and run full checks again. Keep required hosted checks active.
 
 If a client fails, stop distributing that revision and revoke affected grants. Revert only to a build compatible with stored records. Rehearse restores with matching data and keys on staging before any rollback across incompatible versions. Preserve device identities and authentication generations.
 
