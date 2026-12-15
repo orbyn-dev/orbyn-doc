@@ -137,6 +137,8 @@ To enable an existing installation, use one matching row and the approved deploy
 3. Recreate the Engine server. Hub calls `POST /internal/v1/sessions/check-compute-web` with the existing private token. Engine requires `ORBYN_INTERNAL_TOKEN` matching Hub's `ORBYN_ENGINE_INTERNAL_TOKEN`. Keep the listener private. This check returns only account ID, scope and remaining lifetime. Normal device checks are separate.
 4. Verify consent, dashboard status and disconnect with an approved account. Confirm that cancelling grants no access. To disable the feature, clear the callback and recreate Engine. This stops authorization and grant checks. Outstanding grants can remain in storage until expiry.
 
+For [Engineering’s local status check](compute.md#check-compute-from-engineering), deploy an Engine build that also supports `POST /v1/oauth/engineering-compute`. The same callback setting enables both flows. Match Engineering’s `ORBYN_ENGINE_URL` to the Engine URL in the selected row. Verify **Check status** from a trusted Engineering device. If both flows fail, check the callback, Hub’s private connection to Engine and the matching internal credentials without printing them.
+
 See the [Engine authorization contract](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/architecture.md#compute-web-authorization) for the endpoint and expiry rules.
 
 ## Gmail SMTP
