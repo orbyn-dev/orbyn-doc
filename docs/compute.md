@@ -33,6 +33,32 @@ Use `cargo tauri build` from the desktop directory for a local package. The app 
 | Worker | Compute node and local policy | Default container jobs need a Docker-compatible runtime. Native process jobs require explicit permission and run with host access. |
 | Server | Engine and Compute Hub with separate storage | The documented deployment uses Docker Compose. Users of an existing service skip this step. |
 
+## Sign in to the web dashboard
+
+On a [configured Hub](deployment.md#compute-web-sign-in), choose **Sign in with Orbyn**. The same tab opens Account. Use an existing Account session or sign in and complete any required second factor and device approval. Check the email and destination before choosing **Continue to Compute**. **Cancel** returns without granting access.
+
+The dashboard can read fleet, queue and job status for up to 15 minutes. It cannot run jobs, control workers or obtain device keys with this grant. Use [the native client](#connect-and-verify) for those operations. Keep the tab open. Reloading clears the in-memory credential.
+
+```mermaid
+sequenceDiagram
+  participant C as Compute dashboard
+  participant A as Account
+  participant E as Engine
+  participant H as Compute Hub
+  C->>A: Open sign-in with state and S256 challenge
+  A->>E: Authorize after consent on a trusted device
+  E-->>A: Single-use code valid for 60 seconds
+  A-->>C: Return code and state in the URL fragment
+  C->>C: Remove fragment and check state
+  C->>E: Exchange code with the original verifier
+  E-->>C: Read-only grant
+  C->>H: Request dashboard status
+  H->>E: Check grant on private listener
+  E-->>H: Account ID, scope and remaining lifetime
+```
+
+Account keeps its session and device keys. **Disconnect** clears the dashboard credential and requests its revocation without signing out of Account. If revocation fails, the grant can remain valid until expiry. Signing out of the originating Account session or removing that trusted device invalidates the grant on the next Hub check. If sign-in expires or returns to the wrong tab, start again from the dashboard.
+
 ## Connect and verify
 
 Use an account on the selected Engine. Ask the operator for the public Engine and Hub URLs. Set `ENGINE_URL`, `HUB_URL` and `EMAIL` in your shell. Supply `ORBYN_PASSWORD` through a secret manager and clear it immediately after login. The terminal prompt may echo input.

@@ -120,6 +120,25 @@ The host connector adds no container. If you instead use a Compose tunnel profil
 
 For optional native Engineering, build the UI and run `orbynd serve --ui-dir web/dist --port 3000 --allowed-host engineer-staging.orbyn.dev` from its repository root. This keeps the listener on loopback and uses per-launch bearer authentication. Keep startup output private. Without `--port`, the daemon chooses an ephemeral port. The separate browser session mode uses `--remote --tls-terminated` and binds all interfaces. Only use it behind an isolated, trusted proxy with access controls.
 
+## Compute Web sign-in
+
+The [server setup helper](../SERVER-SETUP.md#3-fill-missing-settings-from-chat) sets the callback on new hosted installations. Existing installations remain unchanged when the setting is absent or empty. The [dashboard](compute.md#sign-in-to-the-web-dashboard) uses the registered `compute-web` client and `compute:read` scope.
+
+| Environment | Engine `ORBYN_ACCOUNT_URL` | Account build `VITE_ENGINE_URL` | Engine `ORBYN_COMPUTE_WEB_REDIRECT_URI` |
+| --- | --- | --- | --- |
+| Local, staging mode | `http://127.0.0.1:5174` | `http://127.0.0.1:8080` | `http://127.0.0.1:19090/` |
+| Staging | `https://account-staging.orbyn.dev` | `https://api-staging.orbyn.dev` | `https://compute-staging.orbyn.dev/` |
+| Production | `https://account.orbyn.dev` | `https://api.orbyn.dev` | `https://compute.orbyn.dev/` |
+
+To enable an existing installation, use one matching row and the approved deployment procedure.
+
+1. Back up the database and private configuration. Apply Engine migration `0021_compute_web_oauth.sql` and deploy compatible Engine, Account and Compute Hub builds. Preserve the existing authentication setup and device credentials.
+2. In Engine's private `.env.staging` (or `.env.local` for local Compose), set the callback exactly, including the trailing slash. Check `ORBYN_ENV` and the Account URL. Include the Account and Compute origins **without** trailing slashes in `ORBYN_ALLOWED_ORIGINS`. Custom domains need registration in all three products before use.
+3. Recreate the Engine server. Hub calls `POST /internal/v1/sessions/check-compute-web` with the existing private token. Engine requires `ORBYN_INTERNAL_TOKEN` matching Hub's `ORBYN_ENGINE_INTERNAL_TOKEN`. Keep the listener private. This check returns only account ID, scope and remaining lifetime. Normal device checks are separate.
+4. Verify consent, dashboard status and disconnect with an approved account. Confirm that cancelling grants no access. To disable the feature, clear the callback and recreate Engine. This stops authorization and grant checks. Outstanding grants can remain in storage until expiry.
+
+See the [Engine authorization contract](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/architecture.md#compute-web-authorization) for the endpoint and expiry rules.
+
 ## Gmail SMTP
 
 The [Engine mail guide](https://github.com/orbyn-dev/orbyn-engine/blob/main/docs/mail.md) covers setup, delivery checks and rollback. The Engine worker sends account email. Compute clients, Hub and paired machines need no SMTP settings. Use [Google’s Gmail SMTP server](https://support.google.com/a/answer/176600) with two-step verification and a dedicated [app password](https://support.google.com/accounts/answer/185833).
@@ -162,6 +181,7 @@ When migrating from Maddy, retire old relay settings and duplicate host, port, s
 | `orbyn-engine` | `ORBYN_ALLOWED_ORIGINS` | Runtime | Comma-separated CORS origin allowlist for public HTTP/WebSocket endpoints |
 | `orbyn-engine` | `ORBYN_ACCOUNT_URL` | Runtime | Public `orbyn-account` portal URL used for account and deletion links |
 | `orbyn-engine` | `ORBYN_KS_ALLOWED_ORIGINS` | Runtime | CORS origin allowlist for `orbyn-keyservice` (`:8480`) |
+| `orbyn-engine` | `ORBYN_COMPUTE_WEB_REDIRECT_URI` | Server | [Exact dashboard callback](#compute-web-sign-in). Empty disables web delegation. |
 | `orbyn-engine` | `ORBYN_INTERNAL_ADDR` | Runtime | Private bind address (`:8081`) for internal session verification |
 | `orbyn-engine` | `ORBYN_INTERNAL_TOKEN` | Runtime | Shared secret authenticating `x-orbyn-internal-token` requests |
 | `orbyn-engine` | `ORBYN_MAIL` | Runtime | Empty for SMTP. Local and staging Compose default to `log-codes` when omitted |

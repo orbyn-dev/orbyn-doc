@@ -142,6 +142,8 @@ class ServerSetup(unittest.TestCase):
                          f"smtp://fixture%40example.com:{PASSWORD}@smtp.gmail.com:587?tls=required")
         account = f"https://account{suffix}.orbyn.dev"
         self.assertEqual(engine["ORBYN_ACCOUNT_URL"], account)
+        self.assertEqual(engine["ORBYN_COMPUTE_WEB_REDIRECT_URI"],
+                         f"https://compute{suffix}.orbyn.dev/")
         self.assertEqual(settings["planner"]["VITE_ACCOUNT_URL"], account)
         self.assertEqual(compute["ORBYN_ENGINE_INTERNAL_URL"], "http://server:8081")
         self.assertEqual(compute["ENGINE_INTERNAL_NETWORK"], f"orbyn-engine-{environment}_internal")
@@ -196,6 +198,31 @@ class ServerSetup(unittest.TestCase):
 
     def test_production_host(self):
         self.check_environment("production", "production-host", "")
+
+    def test_existing_dashboard_opt_out_is_preserved_and_wrong_callbacks_are_refused(self):
+        self.run_setup()
+        self.auth.reset_mock()
+        engine = self.paths["engine"]
+        key = "ORBYN_COMPUTE_WEB_REDIRECT_URI"
+        setting = f"{key}=https://compute-staging.orbyn.dev/\n"
+        original = engine.read_text()
+        self.assertIn(setting, original)
+        for replacement, valid in [
+            ("", True),
+            (f"{key}=\n", True),
+            (f"{key}=https://compute.orbyn.dev/\n", False),
+            (f"{key}=https://compute-staging.orbyn.dev\n", False),
+            (f"{key}=https://compute-staging.orbyn.dev/return\n", False),
+        ]:
+            with self.subTest(replacement=replacement):
+                saved = original.replace(setting, replacement)
+                engine.write_text(saved)
+                prompts, output = self.run_setup(success=valid)
+                prompts.assert_not_called()
+                self.auth.assert_not_called()
+                self.assertEqual(engine.read_text(), saved)
+                if not valid:
+                    self.assertIn(key, output)
 
     def test_existing_setup_is_preserved_and_mismatch_is_refused(self):
         self.run_setup()

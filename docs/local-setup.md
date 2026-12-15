@@ -137,6 +137,8 @@ ORBYN_INTERNAL_ADDR=0.0.0.0:8081
 ORBYN_INTERNAL_TOKEN=REPLACE_WITH_LOCAL_TOKEN
 ```
 
+For optional [dashboard sign-in](deployment.md#compute-web-sign-in), also set `ORBYN_ACCOUNT_URL=http://127.0.0.1:5174` and `ORBYN_COMPUTE_WEB_REDIRECT_URI=http://127.0.0.1:19090/` in Engine's `.env.local`. Keep both browser origins in its allowlist. Run [Account](https://github.com/orbyn-dev/orbyn-account#hosted-sign-in-for-the-compute-dashboard) with `VITE_ENGINE_URL=http://127.0.0.1:8080` and open the dashboard using the literal loopback IP. The registered callback does not accept `localhost`.
+
 Restart Engine and connect only its server to a new private network. The listener binds inside the container. Leave port 8081 unpublished.
 
 ```sh
