@@ -95,7 +95,7 @@ orbyn-compute devices status
 
 In Desktop, choose **Connect encrypted data** beside the enrolled peer or **Approve** for a pending peer. With the CLI, run `orbyn-compute devices list` on the trusted machine, check the name and ID, then run `orbyn-compute devices approve DEVICE_ID`. Run `orbyn-compute devices status --wait` on the receiving device. Compare all six digits. If they match, confirm on the trusted device first and then the receiving device. Otherwise cancel. A signature alone cannot prove that an encrypted object can be opened.
 
-Only share a machine with its owner's permission. For a submitter, keep the `client` role. When using `orbyn-compute pair`, pass `--role client` explicitly because pairing without an existing policy can default to `both`.
+Only share a machine with its owner's permission. For a submitter, keep the `client` role. With the [client-only default](https://github.com/orbyn-dev/orbyn-compute/pull/50), `orbyn-compute pair` creates a new policy with sharing off. Older versions can default to `both`, so include `--role client` explicitly. Pairing preserves existing settings. Check `orbyn-compute node limits show` and use `orbyn-compute share off` to stop existing sharing.
 
 On the worker, stop the daemon or quit Desktop. Check any existing limits with `orbyn-compute node limits show` before replacing them. Choosing `both` enables sharing when the daemon starts. The example permits two cores and 4 GiB of RAM. The default storage allowance is 20 GiB with 15 GiB reserved free. Adjust these limits to fit the machine.
 

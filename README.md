@@ -21,6 +21,7 @@ For an existing checkout, review local changes and use `git pull --ff-only` on a
 | [Architecture](docs/architecture.md) | Suite topology, trust boundaries, auth, encrypted sync, and client connections |
 | [Orbyn Engine](docs/engine.md) | Install the account backend, verify signup and connect mail |
 | [Orbyn Engineering](docs/engineering.md) | Workspace crate map, supported engines and background capabilities, Crew/Session Plan workflows, and CI/dev speed tooling |
+| [Rebuild summary](docs/rebuild-summary.md) | Sign-in fixes, interface changes, test evidence and release checks |
 | [Orbyn Compute](docs/compute.md) | Polyglot sharding, LRU persistent warm-cache volumes (`CacheMountPolicy`), 10 built-in presets, and MCP tools |
 | [Local setup](docs/local-setup.md) | Running `orbyn-engine` locally and wiring each app against it |
 | [Deployment](docs/deployment.md) | Cloudflare Tunnel routes, Docker container counts, setup order and environment variables |

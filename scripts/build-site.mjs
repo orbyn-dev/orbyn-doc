@@ -74,6 +74,13 @@ export const PAGES = [
     group: 'Products',
   },
   {
+    source: 'docs/rebuild-summary.md',
+    route: '/rebuild-summary/',
+    outFile: 'rebuild-summary/index.html',
+    navTitle: 'Rebuild summary',
+    group: 'Reference',
+  },
+  {
     source: 'docs/repos.md',
     route: '/repos/',
     outFile: 'repos/index.html',
