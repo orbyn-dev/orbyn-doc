@@ -105,9 +105,9 @@ server_compose() {
 
 Inspect file presence and required key names privately. If configuration is missing, ask the user in chat for only the unresolved inputs. A suitable message is:
 
-> Which Gmail address should send account mail? Which optional sites should run here? Are the listed hostnames correct, and do you already have a Cloudflare tunnel for this PC? Which private secret store and backup location should I use?
+> Which Gmail address authenticates to SMTP? Which approved sender should recipients see (for example, `Orbyn <noreply@orbyn.dev>`)? Which optional sites should run here? Are the listed hostnames correct, and do you already have a Cloudflare tunnel for this PC? Which private secret store and backup location should I use?
 
-The agent writes the files. Do not ask the user to hand-edit an env template. The helper uses the Gmail login as sender. For another approved sender, follow [Gmail SMTP](docs/deployment.md#gmail-smtp). If custom domains were requested, stop before deploying and update every matching URL, origin, route and probe together.
+The agent writes the files. Do not ask the user to hand-edit an env template. The helper accepts a plain email address or a simple name and address such as `Orbyn <noreply@orbyn.dev>`. Leaving the interactive sender blank or omitting `--mail-from` in automation uses the login address. Before choosing a different sender, follow [Gmail SMTP](docs/deployment.md#gmail-smtp). If custom domains were requested, stop before deploying and update every matching URL, origin, route and probe together.
 
 | File | Owner and purpose |
 | --- | --- |
@@ -125,18 +125,18 @@ cd "$docs"
 python3 scripts/setup-server.py
 ```
 
-For chat setup, have the approved secret store provision the app password at `~/.config/orbyn-server/gmail-app-password` owned by the deployment user with mode `0600`. Keep passwords and tunnel tokens out of chat. Set `gmail_user` from the user's reply. Run from the checkout:
+For chat setup, have the approved secret store provision the app password at `~/.config/orbyn-server/gmail-app-password` owned by the deployment user with mode `0600`. Keep passwords and tunnel tokens out of chat. Set `gmail_user` to the login and `mail_from` to the separately confirmed sender. If the user chooses the login for both, use that same address for each. Run from the checkout:
 
 ```bash
 cd "$docs"
-python3 scripts/setup-server.py --environment "$target" --confirm-host "$confirmed_host" --gmail-user "${gmail_user:?Ask for the Gmail login}"
+python3 scripts/setup-server.py --environment "$target" --confirm-host "$confirmed_host" --gmail-user "${gmail_user:?Ask for the Gmail login}" --mail-from "${mail_from:?Ask for the approved sender}"
 ```
 
 New hosted installations register the [Compute Web callback](docs/deployment.md#compute-web-sign-in) for the selected PC. Existing installations can leave it absent or empty. Follow the linked upgrade steps to opt in.
 
 For an existing single or versioned authentication setup, keep the saved value intact. Read [authentication key rotation](docs/deployment.md#authentication-key-rotation) before any planned change or cutoff.
 
-On a retry with existing files, omit `--gmail-user`. Keep the environment and hostname confirmation. The helper checks the saved files without requesting a new password.
+On a retry with existing files, omit `--gmail-user` and `--mail-from`. To update only the sender on an installed host, follow [Gmail SMTP](docs/deployment.md#gmail-smtp). Keep the environment and hostname confirmation. The helper checks the saved files without requesting a new password.
 
 ```bash
 cd "$docs"
