@@ -25,6 +25,13 @@ Open the private HTTPS origin within 15 minutes, enroll with the token and sign 
 
 The server runs in the foreground. Restart with the `serve` command and the same configuration and state. If enrollment expires before first use, stop the server, run `node bin/orbyn-deploy recover reissue-enrollment --config "$config" --state-dir "$state"` privately as the same account, then restart. Preserve the configuration, database and keys together in a protected backup. Never initialize a replacement over missing state.
 
+**Forgotten password after enrollment.** Stop the dashboard. From the distribution root, use the same private Bash session and verify that `config`, `state` and `deploy_admin` still identify the intended installation and administrator. Enter a new password at the hidden prompt. Use at least 12 characters and no more than 256 UTF-8 bytes. A successful reset revokes that administrator’s sessions. Restart with `serve` and sign in again.
+
+```bash
+(set +x; IFS= read -rs -p 'New dashboard password: ' password </dev/tty && printf '%s\n' "$password") |
+  node bin/orbyn-deploy recover reset-password --config "${config:?}" --state-dir "${state:?}" --email "${deploy_admin:?}"
+```
+
 **Preview only.** The bundled Docs and Compute examples illustrate the review screen. Versions with the preview-only safeguard reject them for live deployment. Never submit example values on older versions. For a real update, replace every example with a release digest verified against your publisher’s records. Review each selected app, the destination host and the environment again. If the release cannot be verified, stop.
 
 Dashboard access alone does not verify Docker permissions, application health or public routing. Do not grant Docker access just to complete enrollment. Verify the applications separately with the [operations checklist](#operations-verification-checklist).
