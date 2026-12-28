@@ -15,13 +15,17 @@ These instructions apply to operators with an approved Node-based Orbyn Deploy d
 umask 077
 config="${deploy_dir:?Set the private directory}/deploy.env"
 state="$deploy_dir/state"
-node bin/orbyn-deploy init --config "$config" --state-dir "$state"   --hostname "${confirmed_host:?Confirm this PC}" --environment "${target:?Confirm staging or production}"   --origin "${deploy_origin:?Set the private origin}" --admin-email "${deploy_admin:?Set the administrator email}" &&
+node bin/orbyn-deploy init --config "$config" --state-dir "$state" \
+  --hostname "${confirmed_host:?Confirm this PC}" --environment "${target:?Confirm staging or production}" \
+  --origin "${deploy_origin:?Set the private origin}" --admin-email "${deploy_admin:?Set the administrator email}" &&
 node bin/orbyn-deploy serve --config "$config" --state-dir "$state"
 ```
 
 Open the private HTTPS origin within 15 minutes, enroll with the token and sign in. Verify the dashboard shows the confirmed host and environment before taking any action. Direct loopback browser access is rejected. On a proxy error, check the hostname and forwarded HTTPS scheme.
 
 The server runs in the foreground. Restart with the `serve` command and the same configuration and state. If enrollment expires before first use, stop the server, run `node bin/orbyn-deploy recover reissue-enrollment --config "$config" --state-dir "$state"` privately as the same account, then restart. Preserve the configuration, database and keys together in a protected backup. Never initialize a replacement over missing state.
+
+**Preview only.** The bundled Docs and Compute examples illustrate the review screen. Versions with the preview-only safeguard reject them for live deployment. Never submit example values on older versions. For a real update, replace every example with a release digest verified against your publisher’s records. Review each selected app, the destination host and the environment again. If the release cannot be verified, stop.
 
 Dashboard access alone does not verify Docker permissions, application health or public routing. Do not grant Docker access just to complete enrollment. Verify the applications separately with the [operations checklist](#operations-verification-checklist).
 
