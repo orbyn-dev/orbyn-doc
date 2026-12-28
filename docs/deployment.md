@@ -2,6 +2,29 @@
 
 Before setup, ask the user in chat whether this PC is **staging or production**. Wait for an explicit answer. Use the [server setup runbook](../SERVER-SETUP.md) to generate the matching configuration on that PC.
 
+## Private Orbyn Deploy dashboard
+
+These instructions apply to operators with an approved Node-based Orbyn Deploy distribution containing `bin/orbyn-deploy`. If you do not have it, follow the [server setup runbook](../SERVER-SETUP.md) directly. The dashboard has its own local administrator and persistent state. Engine and Account can be offline during enrollment.
+
+1. [Confirm this PC](../SERVER-SETUP.md#confirm-this-pc) with the operator. Keep the confirmed hostname in `confirmed_host` and the chosen environment in `target`. Stop on any disagreement with an existing installation.
+2. On a fresh host, use a dedicated unprivileged account with Node.js 22.18 or later. Prepare a private, persistent directory owned by this account outside the checkout with permissions 0700. Set `deploy_dir` to its absolute path. Never reuse an application environment file.
+3. Set `deploy_origin` to a dedicated private HTTPS origin and `deploy_admin` to the local administrator's email address. Configure a trusted TLS proxy on the host to forward that origin to `http://127.0.0.1:18440`, preserving the original Host header and setting `X-Forwarded-Proto` to `https`. Keep the management origin off the public application routes.
+4. From the distribution root, run these commands in a private Bash session. Initialization prints a one-time enrollment token. Keep terminal recording and output capture off. Never paste the token into chat or a ticket.
+
+```bash
+umask 077
+config="${deploy_dir:?Set the private directory}/deploy.env"
+state="$deploy_dir/state"
+node bin/orbyn-deploy init --config "$config" --state-dir "$state"   --hostname "${confirmed_host:?Confirm this PC}" --environment "${target:?Confirm staging or production}"   --origin "${deploy_origin:?Set the private origin}" --admin-email "${deploy_admin:?Set the administrator email}" &&
+node bin/orbyn-deploy serve --config "$config" --state-dir "$state"
+```
+
+Open the private HTTPS origin within 15 minutes, enroll with the token and sign in. Verify the dashboard shows the confirmed host and environment before taking any action. Direct loopback browser access is rejected. On a proxy error, check the hostname and forwarded HTTPS scheme.
+
+The server runs in the foreground. Restart with the `serve` command and the same configuration and state. If enrollment expires before first use, stop the server, run `node bin/orbyn-deploy recover reissue-enrollment --config "$config" --state-dir "$state"` privately as the same account, then restart. Preserve the configuration, database and keys together in a protected backup. Never initialize a replacement over missing state.
+
+Dashboard access alone does not verify Docker permissions, application health or public routing. Do not grant Docker access just to complete enrollment. Verify the applications separately with the [operations checklist](#operations-verification-checklist).
+
 ## Cloudflare Tunnel setup
 
 This layout runs **one `cloudflared` service on the host** per environment, outside Docker. Give staging and production separate hosts, tunnels, credentials, databases and storage. This example uses staging Compose defaults. Production hostnames are deployment targets. Verify the actual DNS records and running containers before cutover.

@@ -4,6 +4,8 @@
 
 The server runs Engine, Compute Hub, Account, Planner and Notes behind one host-installed Cloudflare Tunnel. Docs and the home site are optional. Compute workers, desktop apps and CI runners run separately.
 
+Operators who already have an approved Orbyn Deploy distribution can also [enroll the private dashboard](docs/deployment.md#private-orbyn-deploy-dashboard). This optional step does not install the applications below.
+
 ## Confirm this PC
 
 From the `orbyn-doc` checkout, read the hostname with `hostname`. Confirm the choice in chat every time. If the PC has no Python 3.9+ interpreter, install that prerequisite only after receiving the answer. Use the same deployment account throughout. In an interactive terminal, run:
