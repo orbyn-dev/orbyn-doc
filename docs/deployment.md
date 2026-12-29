@@ -38,7 +38,7 @@ Dashboard access alone does not verify Docker permissions, application health or
 
 ## Cloudflare Tunnel setup
 
-**Before publishing an app**, check the dashboard’s routing preview against the existing tunnel configuration. If it reports a conflict, stop and resolve it before copying any ingress or DNS commands. Check both the hostname and the destination port. A different public hostname can still expose the private dashboard if it points to the dashboard’s listener. Run the preview again after correcting the mapping.
+**Before publishing an app**, select **Refresh preview** in the routing view. The preview does not read live Cloudflare settings. Compare each proposed hostname and destination port with the actual tunnel configuration. A different public hostname can still expose the private dashboard if it points to the dashboard’s listener. Resolve any conflict and repeat the comparison before using the ingress or DNS commands.
 
 This layout runs **one `cloudflared` service on the host** per environment, outside Docker. Give staging and production separate hosts, tunnels, credentials, databases and storage. This example uses staging Compose defaults. Production hostnames are deployment targets. Verify the actual DNS records and running containers before cutover.
 
