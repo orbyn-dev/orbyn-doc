@@ -38,7 +38,7 @@ Dashboard access alone does not verify Docker permissions, application health or
 
 ## Orbyn Deploy control plane (PostgreSQL 18 schema 33)
 
-The Rust [`orbyn-deploy`](https://github.com/orbyn-dev/orbyn-deploy) controller (`deploy-controller`) runs on **PostgreSQL 18** with active **schema 33** (migrations `0001` through `0033`). Runtime queries execute through the least-privilege `deploy_controller` database role, which invokes `SECURITY DEFINER` stored procedures rather than holding direct table privileges. Live authenticated control-plane routes verify active owner sessions through the read-only `deploy.is_instance_owner(bytea)` function.
+The Rust [`orbyn-deploy`](https://github.com/orbyn-dev/orbyn-deploy) controller (`deploy-controller`) runs on **PostgreSQL 18** with active **schema 33** (migrations `0001` through `0033`). Runtime queries execute through the least-privilege `deploy_controller` database role, which holds no direct privileges on application or control-plane tables (only `SELECT` on `deploy.schema_version`) and instead invokes `SECURITY DEFINER` stored procedures. Live owner-gated control-plane routes verify active owner sessions through the read-only `deploy.is_instance_owner(bytea)` function.
 
 ### Persisted M3–M8 control-plane tables
 
@@ -52,27 +52,31 @@ Migrations `0031`–`0033` add 12 restart-surviving tables in the `deploy` schem
 
 ### Mounted `/api/v1/*` control-plane routes
 
-All four control-plane routers are mounted in `auth_api::router` behind live PostgreSQL 18 session, revocation, and instance-owner checks (with GitHub webhook delivery verification on the webhook route). Team secrets and variables remain on the separate `/v1/teams/*` endpoints.
+All four control-plane routers are mounted in `auth_api::router`:
 
-| Router | Live PostgreSQL-persisted routes (`persisted: true`) | Stateless evaluation, validation, or preview routes (`persisted: false`) |
+- **Session and RBAC:** Session-authenticated `/api/v1/*` routes verify live PostgreSQL 18 session state and revocation. `GET /api/v1/ops/suite-recipes` permits any active team member or the instance owner; all other session-authenticated `/api/v1/*` routes require the instance owner via `deploy.is_instance_owner(bytea)`.
+- **GitHub webhook auth:** `POST /api/v1/git/webhooks/github/{project}` does not use session or owner auth. It verifies HMAC-SHA256 signatures, `x-github-delivery`, timestamp skew, and database delivery deduplication. `auth_api::router` and `auth_api::router_with_routes` default `webhook_secrets` to empty (`401 bad_sig`) unless secrets are configured via `auth_api::router_with_git_release`. On live PostgreSQL, `403` (`ForkBlocked`) and `409` (`delivery_conflict`) responses do not return `persisted: true`.
+- **Team planes:** Team catalog and state planes are mounted on `/v1/teams/{t}/projects/*`; team secrets and variables live on the separate unmounted `variable_api::router` (`/v1/teams/*`).
+
+| Router | Live PostgreSQL-persisted routes (`persisted: true` on persisted responses) | Stateless routes (no DB write) |
 | --- | --- | --- |
-| Git, webhooks, previews & releases (`git_release_api`) | `POST /api/v1/git/webhooks/github/{project}`, `POST /api/v1/previews/plan`, `POST /api/v1/releases/promote` (`mode: "persisted"` when recording an immutable promotion), `POST /api/v1/releases/revert` (`mode: "persisted"`) | `POST /api/v1/git/validate-source`, `POST /api/v1/releases/promote` when blocked or requiring a separate verified build (`mode: "policy_evaluation_only"`, `persisted: false`) |
-| Ops stacks, databases, backups & storage (`ops_api`) | `POST /api/v1/ops/stacks/persist`, `POST /api/v1/ops/databases/persist`, `POST /api/v1/ops/backups/proof`, `POST /api/v1/ops/storage/target` | `GET /api/v1/ops/suite-recipes`, `POST /api/v1/ops/suite-recipes/recover`, `POST /api/v1/ops/backups/verify`, `POST /api/v1/ops/templates/preview` (`mode: "structural_only"`), `POST /api/v1/ops/catalog/summarize`, `POST /api/v1/ops/storage-targets/validate` |
-| Platform observability, alerts, ingress & security (`platform_api`) | None | `POST /api/v1/platform/fleet/cleanup-dry-run`, `POST /api/v1/platform/ingress/render`, `POST /api/v1/platform/observability/drain-validate`, `POST /api/v1/platform/alerts/channel-validate`, `POST /api/v1/platform/security/release-gate`, `POST /api/v1/platform/self/uninstall-plan` |
-| Automation fleet, builders, cloud, schedules, GitOps & self-manage (`automation_api`) | `POST /api/v1/automation/fleet/hosts`, `POST /api/v1/automation/alerts/routes`, `POST /api/v1/automation/gitops/sync`, `POST /api/v1/automation/self-manage/rehearsal` | `POST /api/v1/automation/fleet/validate-ssh`, `POST /api/v1/automation/builders/place`, `POST /api/v1/automation/cloud/render-init` (`mode: "render_preview_only"`, `persisted: false`), `POST /api/v1/automation/schedules/evaluate`, `POST /api/v1/automation/gitops/diff`, `POST /api/v1/automation/providers/build-plan` |
+| Git, webhooks, previews & releases (`git_release_api`) | `POST /api/v1/git/webhooks/github/{project}` (created or replay; `403` `ForkBlocked` and `409` `delivery_conflict` do not return `persisted: true`), `POST /api/v1/previews/plan`, `POST /api/v1/releases/promote` (`mode: "persisted"` when recording an immutable promotion), `POST /api/v1/releases/revert` (`mode: "persisted"` on live PostgreSQL) | `POST /api/v1/git/validate-source` (omits `persisted`), `POST /api/v1/releases/promote` when blocked or requiring a separate verified build (`mode: "policy_evaluation_only"`, `persisted: false`), `POST /api/v1/releases/revert` in sync mode (`mode: "policy_evaluation_only"`, `persisted: false`) |
+| Ops stacks, databases, backups & storage (`ops_api`) | `POST /api/v1/ops/stacks/persist`, `POST /api/v1/ops/databases/persist`, `POST /api/v1/ops/backups/proof`, `POST /api/v1/ops/storage/target` | `GET /api/v1/ops/suite-recipes`, `POST /api/v1/ops/suite-recipes/recover`, `POST /api/v1/ops/backups/verify`, `POST /api/v1/ops/templates/preview` (`mode: "structural_only"`), `POST /api/v1/ops/catalog/summarize`, `POST /api/v1/ops/storage-targets/validate` (all omit `persisted`) |
+| Platform observability, alerts, ingress & security (`platform_api`) | None | `POST /api/v1/platform/fleet/cleanup-dry-run`, `POST /api/v1/platform/ingress/render`, `POST /api/v1/platform/observability/drain-validate`, `POST /api/v1/platform/alerts/channel-validate`, `POST /api/v1/platform/security/release-gate`, `POST /api/v1/platform/self/uninstall-plan` (all omit `persisted`) |
+| Automation fleet, builders, cloud, schedules, GitOps & self-manage (`automation_api`) | `POST /api/v1/automation/fleet/hosts`, `POST /api/v1/automation/alerts/routes`, `POST /api/v1/automation/gitops/sync`, `POST /api/v1/automation/self-manage/rehearsal` | `POST /api/v1/automation/cloud/render-init` (`mode: "render_preview_only"`, `persisted: false`); `POST /api/v1/automation/fleet/validate-ssh`, `POST /api/v1/automation/builders/place`, `POST /api/v1/automation/schedules/evaluate`, `POST /api/v1/automation/gitops/diff`, `POST /api/v1/automation/providers/build-plan` (omit `persisted`) |
 
 ### Web workspaces
 
-The web shell mounts three control-plane workspaces wired to `/api/v1/*`:
+The web shell mounts three workspaces:
 
-- `/import` — Git repository source validation and import flow.
-- `/compose` — Compose stack preview and persistence workspace.
-- `/graph` — Service dependency and deployment topology view.
+- `/import` — Stateless `POST /api/v1/git/validate-source` check plus local manifest import flow (`deploy.git_sources` / `upsert_git_source` has no HTTP route yet).
+- `/compose` — Suite-recipe loading (`GET /api/v1/ops/suite-recipes`) plus local draft validation (no stack persistence from the UI yet).
+- `/graph` — Reads `GET /api/host/inspection` (not `/api/v1/*`) to render host and service topology.
 
 ### Scope and verification boundaries
 
-- **Restart-surviving control-plane state (`persisted: true`):** Routes listed in the persisted column write to PostgreSQL 18 via `deploy_controller` stored procedures and survive controller restarts.
-- **Stateless policy and preview routes (`persisted: false`):** Routes returning `mode: "policy_evaluation_only"`, `mode: "render_preview_only"`, or `mode: "structural_only"` (and the stateless validation/dry-run routes above) evaluate inputs or render previews without writing database state or mutating infrastructure.
+- **Restart-surviving control-plane state (`persisted: true`):** Routes listed in the persisted column write to PostgreSQL 18 via `deploy_controller` stored procedures and survive controller restarts (excluding rejected webhook responses such as `403` `ForkBlocked` and `409` `delivery_conflict`).
+- **Stateless routes (no DB write):** Non-persisted `POST /api/v1/releases/promote` branches, sync-mode `POST /api/v1/releases/revert`, and `POST /api/v1/automation/cloud/render-init` explicitly emit `"persisted": false` alongside `mode: "policy_evaluation_only"` or `mode: "render_preview_only"`. Other stateless validation, dry-run, and preview routes (including `mode: "structural_only"`) perform no database write and omit the `persisted` field.
 - **Pending runtime and executor qualification:** Control-plane persistence and policy endpoints do not by themselves run live container builds, execute SSH host changes, provision cloud servers, or deliver external alerts. End-to-end runtime/executor qualification (including offline QEMU guest and browser E2E verification) remains pending.
 
 ## Cloudflare Tunnel setup
